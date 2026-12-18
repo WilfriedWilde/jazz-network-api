@@ -1,38 +1,46 @@
 package repository
 
-import "database/sql"
+import (
+	"context"
+	"database/sql"
+	"jazz-network-api/model"
+)
 
 const (
 	createJobQuery = `
 		INSERT INTO email_jobs(user_id, organizer_id, to_email, subject, body)
 		VALUES (?, ?, ?, ?, ?)
-		RETURNING id, user_id, organizer_id, to_email, subject, body, status, error, provider_message_id, attempts, next_attempt_at, created_at, updated_at
-	`
+		RETURNING ` + jobColumns
 
 	claimNextJobQuery = `
 		UPDATE email_jobs
-		SET status = 'sending'
-		WHERE id = ?
-		RETURNING id, user_id, organizer_id, to_email, subject, body, status, error, provider_message_id, attempts, next_attempt_at, created_at, updated_at
-	`
+		SET status = 'sending', updated_at = ?
+		WHERE id = (
+			SELECT id from email_jobs
+			WHERE status = 'queued' AND next_attempt_at <= ?
+			ORDER BY next_attempt_at
+			LIMIT 1
+		)
+		RETURNING ` + jobColumns
 
 	markJobSentQuery = `
 		UPDATE email_jobs
-		SET status = 'sent'
+		SET status = 'sent', provider_message_id = ?, updated_at = ?
 		WHERE id = ?
-		RETURNING id, user_id, organizer_id, to_email, subject, body, status, error, provider_message_id, attempts, next_attempt_at, created_at, updated_at
-	`
+		RETURNING ` + jobColumns
 
 	markJobRetryQuery = `
-	
-	`
+		UPDATE email_jobs
+		SET status = 'queued', error = ?, attempts = attempts + 1,
+			next_attempt_at = ?, updated_at = ?
+		WHERE id = ?
+		RETURNING ` + jobColumns
 
 	markJobFailedQuery = `
 		UPDATE email_jobs
-		SET status = 'failed'
+		SET status = 'failed', error = ?, attempts = attempts + 1, updated_at = ?
 		WHERE id = ?
-		RETURNING id, user_id, organizer_id, to_email, subject, body, status, error, provider_message_id, attempts, next_attempt_at, created_at, updated_at
-	`
+		RETURNING ` + jobColumns
 )
 
 type EmailJobRepository struct {
@@ -43,4 +51,33 @@ func NewEmailJobRepository(db *sql.DB) *EmailJobRepository {
 	return &EmailJobRepository{DB: db}
 }
 
+const jobColumns = `id, user_id, organizer_id, to_email, subject, body, status,
+	error, provider_message_id, attempts, next_attempt_at, created_at, updated_at`
 
+func (r *EmailJobRepository) CreateJob(ctx context.Context, userID, organizerID int64, m model.Message) (model.EmailJob, error) {
+	return scanJob(r.DB.QueryRowContext(ctx, createJobQuery, userID, organizerID, m.To, m.Subject, m.Body))
+}
+
+func (r *EmailJobRepository) ClaimNextJob(ctx context.Context, now string) (model.EmailJob, error) {
+	return scanJob(r.DB.QueryRowContext(ctx, claimNextJobQuery, now, now))
+}
+
+func (r *EmailJobRepository) MarkJobSent(ctx context.Context, id int64, providerID, now string) (model.EmailJob, error) {
+	return scanJob(r.DB.QueryRowContext(ctx, markJobSentQuery, providerID, now, id))
+}
+
+func (r *EmailJobRepository) MarkJobRetry(ctx context.Context, id int64, errMsg, nextAttempt, now string) (model.EmailJob, error) {
+	return scanJob(r.DB.QueryRowContext(ctx, markJobRetryQuery, errMsg, nextAttempt, now, id))
+}
+
+func (r *EmailJobRepository) MarkJobFailed(ctx context.Context, id int64, errMsg, now string) (model.EmailJob, error) {
+	return scanJob(r.DB.QueryRowContext(ctx, markJobFailedQuery, errMsg, now, id))
+}
+
+func scanJob(row *sql.Row) (model.EmailJob, error) {
+	var j model.EmailJob
+	err := row.Scan(&j.ID, &j.UserID, &j.OrganizerID, &j.ToEmail, &j.Subject, &j.Body,
+		&j.Status, &j.Error, &j.ProviderMessageID, &j.Attempts,
+		&j.NextAttemptAt, &j.CreatedAt, &j.UpdatedAt)
+	return j, err
+}
