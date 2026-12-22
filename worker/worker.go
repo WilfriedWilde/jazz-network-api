@@ -53,6 +53,11 @@ func (w *Worker) Run(ctx context.Context) error {
 
 func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 	job, err := w.DB.ClaimNextJob(ctx, now())
+
+	jobCtx := context.WithoutCancel(ctx)
+	sendCtx, cancel := context.WithTimeout(jobCtx, 30*time.Second)
+	defer cancel()
+
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -60,17 +65,26 @@ func (w *Worker) ProcessOne(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	message, err := w.toMsg(ctx, job)
+	suppressed, err := w.DB.IsSuppressed(sendCtx, job.UserID, job.ToEmail)
 	if err != nil {
-		return true, w.handleFailure(ctx, job, err)
+		return true, w.handleFailure(jobCtx, job, err)
+	}
+	if suppressed {
+		_, err = w.DB.MarkJobFailed(jobCtx, job.ID, "recipient is suppressed", now())
+		return true, err
 	}
 
-	providerID, err := w.Sender.Send(ctx, message)
+	message, err := w.toMsg(sendCtx, job)
 	if err != nil {
-		return true, w.handleFailure(ctx, job, err)
+		return true, w.handleFailure(jobCtx, job, err)
 	}
 
-	_, err = w.DB.MarkJobSent(ctx, job.ID, providerID, now())
+	providerID, err := w.Sender.Send(sendCtx, message)
+	if err != nil {
+		return true, w.handleFailure(jobCtx, job, err)
+	}
+
+	_, err = w.DB.MarkJobSent(jobCtx, job.ID, providerID, now())
 	return true, err
 }
 

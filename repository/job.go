@@ -81,3 +81,19 @@ func scanJob(row *sql.Row) (model.EmailJob, error) {
 		&j.NextAttemptAt, &j.CreatedAt, &j.UpdatedAt)
 	return j, err
 }
+
+func (r *EmailJobRepository) ResetSendingJobs(ctx context.Context, now string) error {
+	_, err := r.DB.ExecContext(ctx,
+		`UPDATE email_jobs SET status = 'queued', updated_at = ? WHERE status = 'sending'`, now)
+	return err
+}
+
+func (r *EmailJobRepository) IsSuppressed(ctx context.Context, userID int64, email string) (bool, error) {
+	var found bool
+	err := r.DB.QueryRowContext(ctx,
+		`SELECT EXISTS(
+			SELECT 1 FROM suppressions
+			WHERE user_id = ? AND lower(email) = lower(?)
+		)`, userID, email).Scan(&found)
+	return found, err
+}

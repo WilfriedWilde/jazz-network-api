@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"jazz-network-api/mailer"
 	m "jazz-network-api/middleware"
+	"jazz-network-api/repository"
+	"jazz-network-api/worker"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -15,19 +19,41 @@ const (
 	serverAddress     = ":8080"
 	readHeaderTimeout = time.Second * 5
 	shutDownTimeout   = time.Second * 10
+	maxAttempts       = 5
+	pollInterval      = 2 * time.Second
+	workerCount       = 3
 )
 
 func server(ctx context.Context, db *sql.DB) error {
-	router := newRouter(db)
-	handler := m.CorsMiddleWare(router)
-
-	server := &http.Server{
+	handler := m.CorsMiddleWare(newRouter(db))
+	srv := &http.Server{
 		Addr:              serverAddress,
 		ReadHeaderTimeout: readHeaderTimeout,
 		Handler:           handler,
 	}
 
-	return serve(ctx, server)
+	jobs := repository.NewEmailJobRepository(db)
+	if err := jobs.ResetSendingJobs(ctx, time.Now().UTC().Format("2006-01-02 15:04:05")); err != nil {
+		return fmt.Errorf("reset sending jobs: %w", err)
+	}
+
+	sender := &mailer.FakeSender{} // swap for your SMTP sender
+	w := worker.NewWorker(jobs, &repository.UserRepository{DB: db}, sender, maxAttempts, pollInterval)
+
+	workerCtx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	for range workerCount {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = w.Run(workerCtx)
+		}()
+	}
+
+	err := serve(ctx, srv)
+	cancel()
+	wg.Wait()
+	return err
 }
 
 func serve(ctx context.Context, server *http.Server) error {
