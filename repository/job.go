@@ -7,6 +7,9 @@ import (
 )
 
 const (
+	jobColumns = `id, user_id, organizer_id, to_email, subject, body, status,
+		error, provider_message_id, attempts, next_attempt_at, created_at, updated_at`
+
 	createJobQuery = `
 		INSERT INTO email_jobs(user_id, organizer_id, to_email, subject, body)
 		VALUES (?, ?, ?, ?, ?)
@@ -50,9 +53,6 @@ type EmailJobRepository struct {
 func NewEmailJobRepository(db *sql.DB) *EmailJobRepository {
 	return &EmailJobRepository{DB: db}
 }
-
-const jobColumns = `id, user_id, organizer_id, to_email, subject, body, status,
-	error, provider_message_id, attempts, next_attempt_at, created_at, updated_at`
 
 func (r *EmailJobRepository) CreateJob(ctx context.Context, userID, organizerID int64, m model.Message) (model.EmailJob, error) {
 	return scanJob(r.DB.QueryRowContext(ctx, createJobQuery, userID, organizerID, m.To, m.Subject, m.Body))

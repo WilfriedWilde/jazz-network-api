@@ -40,7 +40,7 @@ func buildMsg(m model.Message) []byte {
 func classifyMailerError(err error) error {
 	var tpError *textproto.Error
 
-	if errors.As(err, tpError) {
+	if errors.As(err, &tpError) {
 		if tpError.Code >= 400 && tpError.Code < 500 {
 			return model.TemporaryError{Err: err}
 		}

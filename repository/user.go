@@ -28,6 +28,12 @@ const (
 		FROM users
 		WHERE email = ?
 	`
+
+	readUserByID = `
+		SELECT *
+		FROM users
+		WHERE id = ?
+	`
 )
 
 type UserRepository struct {
@@ -81,6 +87,21 @@ func (r *UserRepository) GetByEmail(ctx context.Context, db DBTX, email string) 
 	err := db.QueryRowContext(
 		ctx, readUserByEmail, email,
 	).Scan(
+		&user.ID, &user.Username, &user.Email,
+		&user.PasswordHash, &user.AccessLevel,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+
+	return &user, err
+}
+
+func (r *UserRepository) GetByID(ctx context.Context, userID int64) (*model.User, error) {
+	var user model.User
+
+	err := r.DB.QueryRowContext(ctx, readUserByID, userID).Scan(
 		&user.ID, &user.Username, &user.Email,
 		&user.PasswordHash, &user.AccessLevel,
 	)

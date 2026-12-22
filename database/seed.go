@@ -1,17 +1,18 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	_ "embed"
 	"encoding/csv"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
 	"jazz-network-api/model"
 	r "jazz-network-api/repository"
+	"jazz-network-api/spreadsheet"
 )
 
 //go:embed seedData.sql
@@ -54,11 +55,7 @@ func seed(ctx context.Context, db *sql.DB) error {
 }
 
 func getOrganizersFromCSV() ([]model.Organizer, error) {
-	file, err := os.Open("spreadsheet/jazz_network.csv")
-	if err != nil {
-		return nil, fmt.Errorf("error opening jazz_network.csv: %w", err)
-	}
-	defer file.Close()
+	file := bytes.NewReader(spreadsheet.JazzNetworkCSV)
 
 	records, err := csv.NewReader(file).ReadAll()
 	if err != nil {
