@@ -9,3 +9,16 @@ type EmailTemplate struct {
 	CreatedAt string
 	UpdatedAt string
 }
+
+type EmailTemplateCreate struct {
+	UserID  int64
+	Name    string
+	Subject string
+	Body    string
+}
+
+type EmailTemplateUpdate struct {
+	Name    *string
+	Subject *string
+	Body    *string
+}
