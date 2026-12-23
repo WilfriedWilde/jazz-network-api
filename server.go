@@ -37,7 +37,7 @@ func server(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("reset sending jobs: %w", err)
 	}
 
-	sender := &mailer.FakeSender{} // swap for your SMTP sender
+	sender := &mailer.SMTPSender{Addr: "localhost:1025"}
 	w := worker.NewWorker(jobs, &repository.UserRepository{DB: db}, sender, maxAttempts, pollInterval)
 
 	workerCtx, cancel := context.WithCancel(ctx)
