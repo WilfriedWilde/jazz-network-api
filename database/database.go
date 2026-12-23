@@ -18,7 +18,7 @@ func InitDB(ctx context.Context, path string) (*sql.DB, error) {
 	exists := exists(path)
 
 	// init database
-	db, err := openDB(ctx, fmt.Sprintf("%s?_foreign_keys=on", path))
+	db, err := openDB(ctx, fmt.Sprintf("%s?_foreign_keys=on&_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000", path))
 	if err != nil {
 		return nil, err
 	}

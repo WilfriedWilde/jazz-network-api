@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"jazz-network-api/model"
-	"log"
 	"math/rand/v2"
 	"sync/atomic"
 	"time"
@@ -35,7 +34,7 @@ func (s *FakeSender) Send(ctx context.Context, m model.Message) (string, error) 
 	}
 
 	id := fmt.Sprintf("fake-%d", s.counter.Add(1))
-	log.Printf("fake send to %s: %q (%s)", m.To, m.Subject, id)
+	// log.Printf("fake send to %s: %q (%s)", m.To, m.Subject, id)
 
 	return id, nil
 }
