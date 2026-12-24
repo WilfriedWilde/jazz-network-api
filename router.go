@@ -17,7 +17,7 @@ type handlers struct {
 	emailTemplate *httpapi.EmailTemplateHandler
 }
 
-func newRouter(db *sql.DB) http.Handler {
+func newRouter(db *sql.DB, maxEmailsPerDay int) http.Handler {
 	handlers := getHandlers(db)
 	sessionRepository := repository.NewSessionRepository(db)
 	requireAuth := m.AuthMiddleware(sessionRepository)

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"jazz-network-api/model"
 )
 
@@ -44,6 +45,18 @@ const (
 		SET status = 'failed', error = ?, attempts = attempts + 1, updated_at = ?
 		WHERE id = ?
 		RETURNING ` + jobColumns
+
+	isSuppressedQuery = `
+		SELECT EXISTS(
+			SELECT 1 FROM suppressions
+			WHERE user_id = ? AND email = ?
+	`
+
+	countJobsSinceQuery = `
+		SELECT COUNT(*)
+		FROM email_jobs
+		WHERE user_id = ? AND created_at >= ?
+	`
 )
 
 type EmailJobRepository struct {
@@ -90,10 +103,14 @@ func (r *EmailJobRepository) ResetSendingJobs(ctx context.Context, now string) e
 
 func (r *EmailJobRepository) IsSuppressed(ctx context.Context, userID int64, email string) (bool, error) {
 	var found bool
-	err := r.DB.QueryRowContext(ctx,
-		`SELECT EXISTS(
-			SELECT 1 FROM suppressions
-			WHERE user_id = ? AND lower(email) = lower(?)
-		)`, userID, email).Scan(&found)
+	err := r.DB.QueryRowContext(ctx, isSuppressedQuery, userID, normalizeEmail(email)).Scan(&found)
 	return found, err
+}
+
+func (r *EmailJobRepository) CountJobsSince(ctx context.Context, db DBTX, userID int64, since string) (int, error) {
+	var count int
+	if err := db.QueryRowContext(ctx, countJobsSinceQuery, userID, since).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count jobs since: %w", err)
+	}
+	return count, nil
 }

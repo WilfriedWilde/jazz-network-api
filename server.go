@@ -22,10 +22,11 @@ const (
 	maxAttempts       = 5
 	pollInterval      = 2 * time.Second
 	workerCount       = 3
+	maxEmailsPerDay   = 50
 )
 
 func server(ctx context.Context, db *sql.DB) error {
-	handler := m.CorsMiddleWare(newRouter(db))
+	handler := m.CorsMiddleWare(newRouter(db, maxEmailsPerDay))
 	srv := &http.Server{
 		Addr:              serverAddress,
 		ReadHeaderTimeout: readHeaderTimeout,
