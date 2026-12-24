@@ -2,32 +2,48 @@ package emailtemplate
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"jazz-network-api/model"
+	"strings"
 	"text/template"
 )
 
+var ErrNilField = errors.New("template uses an empty optional field")
+
+var singleLine = strings.NewReplacer("\r", " ", "\n", " ")
+
 func Render(tpl model.EmailTemplate, data model.EmailTemplateData) (subject, body string, err error) {
-	var subjectBuffer bytes.Buffer
-	var bodyBuffer bytes.Buffer
-
-	subjectTpl, err := template.New(tpl.Name).Parse(tpl.Subject)
+	subject, err = renderPart("subject", tpl.Name, tpl.Subject, data)
 	if err != nil {
-		return "", "", fmt.Errorf("parse subject: %w", err)
+		return "", "", err
 	}
 
-	bodyTpl, err := template.New(tpl.Name).Parse(tpl.Body)
+	body, err = renderPart("body", tpl.Name, tpl.Body, data)
 	if err != nil {
-		return "", "", fmt.Errorf("parse body: %w", err)
+		return "", "", err
 	}
 
-	if err := subjectTpl.Execute(&subjectBuffer, data); err != nil {
-		return "", "", fmt.Errorf("execute subject: %w", err)
+	subject = strings.TrimSpace(singleLine.Replace(subject))
+
+	return subject, body, nil
+}
+
+func renderPart(part, name, text string, data model.EmailTemplateData) (string, error) {
+	t, err := template.New(name).Parse(text)
+	if err != nil {
+		return "", fmt.Errorf("parse %s: %w", part, err)
 	}
 
-	if err := bodyTpl.Execute(&bodyBuffer, data); err != nil {
-		return "", "", fmt.Errorf("execute body: %w", err)
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, data); err != nil {
+		return "", fmt.Errorf("execute %s: %w", part, err)
 	}
 
-	return subjectBuffer.String(), bodyBuffer.String(), nil
+	out := buf.String()
+	if n := strings.Count(out, "<nil>"); n > 0 {
+		return "", fmt.Errorf("%s contains %d nil field(s): %w", part, n, ErrNilField)
+	}
+
+	return out, nil
 }

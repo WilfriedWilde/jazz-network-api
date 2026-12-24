@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"errors"
 	"fmt"
 	e "jazz-network-api/emailtemplate"
 	"jazz-network-api/model"
@@ -72,12 +73,35 @@ func ValidateTemplate(input model.EmailTemplateInput) error {
 		Date:          ptr("h"),
 	}
 
-	if _, _, err := e.Render(model.EmailTemplate{
-		Name:    input.Name,
-		Subject: input.Subject,
-		Body:    input.Body,
-	}, dummyData); err != nil {
-		addFieldErr("template", err.Error())
+	dummyDataNil := model.EmailTemplateData{
+		SenderName:    "a",
+		BandName:      "b",
+		TourName:      "c",
+		OrganizerName: nil,
+		VenueName:     "e",
+		City:          nil,
+		Country:       nil,
+		Date:          nil,
+	}
+
+	if validationErr == nil {
+		tpl := model.EmailTemplate{
+			Name:    input.Name,
+			Subject: input.Subject,
+			Body:    input.Body,
+		}
+
+		if _, _, err := e.Render(tpl, dummyData); err != nil {
+			addFieldErr("template", err.Error())
+		}
+
+		if _, _, err := e.Render(tpl, dummyDataNil); err != nil {
+			if errors.Is(err, e.ErrNilField) {
+				addFieldErr("template", "optional fields (organizer name, city, country, date) must be wrapped in {{ if }}: "+err.Error())
+			} else {
+				addFieldErr("template", err.Error())
+			}
+		}
 	}
 
 	if validationErr == nil {
