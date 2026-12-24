@@ -37,12 +37,12 @@ func ValidateTemplate(input model.EmailTemplateInput) error {
 		})
 	}
 
-	// template_name required
+	// name required
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" {
-		addFieldErr("template_name", "required")
+		addFieldErr("name", "required")
 	} else if utf8.RuneCountInString(input.Name) > maxNameLen {
-		addFieldErr("template_name", fmt.Sprintf("must be at most %d characters", maxNameLen))
+		addFieldErr("name", fmt.Sprintf("must be at most %d characters", maxNameLen))
 	}
 
 	// subject required

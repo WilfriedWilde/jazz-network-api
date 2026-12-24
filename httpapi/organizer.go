@@ -54,7 +54,7 @@ func (h *OrganizerHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, organizer.ToOrganizerJSON())
+	writeJSON(w, http.StatusCreated, organizer.ToOrganizerJSON())
 }
 
 func (h *OrganizerHandler) Delete(w http.ResponseWriter, r *http.Request) {

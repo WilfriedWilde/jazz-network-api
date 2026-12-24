@@ -10,10 +10,11 @@ import (
 )
 
 type handlers struct {
-	session   *httpapi.SessionHandler
-	organizer *httpapi.OrganizerHandler
-	tour      *httpapi.TourHandler
-	tourStop  *httpapi.TourStopHandler
+	session       *httpapi.SessionHandler
+	organizer     *httpapi.OrganizerHandler
+	tour          *httpapi.TourHandler
+	tourStop      *httpapi.TourStopHandler
+	emailTemplate *httpapi.EmailTemplateHandler
 }
 
 func newRouter(db *sql.DB) http.Handler {
@@ -42,6 +43,12 @@ func newRouter(db *sql.DB) http.Handler {
 
 	mux.Handle("PATCH /api/tourstops/{id}", requireAuth(http.HandlerFunc(handlers.tourStop.Update)))
 
+	mux.Handle("POST /api/email-templates", requireAuth(http.HandlerFunc(handlers.emailTemplate.Create)))
+	mux.Handle("GET /api/email-templates/{id}", requireAuth(http.HandlerFunc(handlers.emailTemplate.Get)))
+	mux.Handle("GET /api/email-templates", requireAuth(http.HandlerFunc(handlers.emailTemplate.List)))
+	mux.Handle("PATCH /api/email-templates/{id}", requireAuth(http.HandlerFunc(handlers.emailTemplate.Update)))
+	mux.Handle("DELETE /api/email-templates/{id}", requireAuth(http.HandlerFunc(handlers.emailTemplate.Delete)))
+
 	return mux
 }
 
@@ -61,13 +68,17 @@ func getHandlers(db *sql.DB) handlers {
 	tourStopRepository := repository.NewTourStopRepository(db)
 	tourStopService := service.NewTourStopService(tourStopRepository)
 
+	templateRepository := repository.NewEmailTemplateRepository(db)
+	templateService := service.NewEmailTemplateService(templateRepository)
+
 	return handlers{
 		session: &httpapi.SessionHandler{
 			SessionService: sessionService,
 			UserService:    userService,
 		},
-		organizer: &httpapi.OrganizerHandler{Service: organizerService},
-		tour:      &httpapi.TourHandler{Service: tourService},
-		tourStop:  &httpapi.TourStopHandler{Service: tourStopService},
+		organizer:     &httpapi.OrganizerHandler{Service: organizerService},
+		tour:          &httpapi.TourHandler{Service: tourService},
+		tourStop:      &httpapi.TourStopHandler{Service: tourStopService},
+		emailTemplate: &httpapi.EmailTemplateHandler{Service: templateService},
 	}
 }

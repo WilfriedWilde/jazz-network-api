@@ -23,7 +23,7 @@ func (h *TourHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, tour)
+	writeJSON(w, http.StatusCreated, tour)
 }
 
 func (h *TourHandler) ReadAll(w http.ResponseWriter, r *http.Request) {

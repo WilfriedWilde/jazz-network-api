@@ -1,13 +1,13 @@
 package model
 
 type EmailTemplate struct {
-	ID        int64
-	UserID    int64
-	Name      string
-	Subject   string
-	Body      string
-	CreatedAt string
-	UpdatedAt string
+	ID        int64  `json:"id"`
+	UserID    int64  `json:"-"`
+	Name      string `json:"name"`
+	Subject   string `json:"subject"`
+	Body      string `json:"body"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 type EmailTemplateCreate struct {
@@ -35,7 +35,7 @@ type EmailTemplateData struct {
 }
 
 type EmailTemplateInput struct {
-	Name    string `json:"template_name"`
+	Name    string `json:"name"`
 	Subject string `json:"subject"`
 	Body    string `json:"body"`
 }
