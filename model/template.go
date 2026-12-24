@@ -33,3 +33,9 @@ type EmailTemplateData struct {
 	Country       *string
 	Date          *string
 }
+
+type EmailTemplateInput struct {
+	Name    string `json:"template_name"`
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
