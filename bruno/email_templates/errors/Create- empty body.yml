@@ -1,0 +1,27 @@
+info:
+  name: Create- empty body
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseURL}}/email-templates"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "name": "x",
+        "subject": "s",
+        "body": ""
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
