@@ -22,3 +22,14 @@ type EmailTemplateUpdate struct {
 	Subject *string
 	Body    *string
 }
+
+type EmailTemplateData struct {
+	SenderName    string
+	BandName      string
+	TourName      string
+	OrganizerName *string
+	VenueName     string
+	City          *string
+	Country       *string
+	Date          *string
+}
