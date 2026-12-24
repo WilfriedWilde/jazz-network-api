@@ -28,3 +28,7 @@ func getStopDate(start string, i int) (string, error) {
 
 	return date.Format(time.DateOnly), nil
 }
+
+func normalizeEmail(e string) string {
+	return strings.ToLower(strings.TrimSpace(e))
+}

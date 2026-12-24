@@ -132,7 +132,7 @@ CREATE INDEX IF NOT EXISTS idx_email_jobs_due ON email_jobs(status, next_attempt
 
 CREATE TABLE IF NOT EXISTS suppressions (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    email TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, email)
 );
