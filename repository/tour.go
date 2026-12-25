@@ -42,7 +42,7 @@ const (
 
 	readContactsByUserIDQuery = `
 		SELECT id, organizer_id, method, status, last_attempted_at, notes
-		FROM contacts
+		FROM contact_attempts
 		WHERE user_id = ?
 		ORDER BY last_attempted_at ASC
 	`
@@ -256,17 +256,17 @@ func (r *TourRepository) ReadTourStopsByTourID(ctx context.Context, db DBTX, tou
 	return stops, nil
 }
 
-func (r *TourRepository) ReadAllContactsByUserID(ctx context.Context, db DBTX, userID int64) ([]model.Contact, error) {
+func (r *TourRepository) ReadAllContactsByUserID(ctx context.Context, db DBTX, userID int64) ([]model.ContactAttempt, error) {
 	rows, err := db.QueryContext(ctx, readContactsByUserIDQuery, userID)
 	if err != nil {
-		return nil, fmt.Errorf("read contacts by user ID: %w", err)
+		return nil, fmt.Errorf("read contact_attempts by user ID: %w", err)
 	}
 	defer rows.Close()
 
-	contacts := make([]model.Contact, 0)
+	contactAttempts := make([]model.ContactAttempt, 0)
 
 	for rows.Next() {
-		c := model.Contact{}
+		c := model.ContactAttempt{}
 
 		if err := rows.Scan(
 			&c.ID, &c.OrganizerID, &c.Method,
@@ -275,13 +275,13 @@ func (r *TourRepository) ReadAllContactsByUserID(ctx context.Context, db DBTX, u
 			return nil, fmt.Errorf("scan contact: %w", err)
 		}
 
-		contacts = append(contacts, c)
+		contactAttempts = append(contactAttempts, c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate over contacts rows: %w", err)
+		return nil, fmt.Errorf("iterate over contactAttempts rows: %w", err)
 	}
 
-	return contacts, nil
+	return contactAttempts, nil
 }
 
 func (r *TourRepository) Exists(ctx context.Context, db DBTX, id int64) (bool, error) {

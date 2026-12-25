@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS contacts (
+CREATE TABLE IF NOT EXISTS contact_attempts (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     organizer_id INTEGER NOT NULL REFERENCES organizers(id) ON DELETE CASCADE,
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS tour_stops (
 );
 
 CREATE TABLE IF NOT EXISTS contact_tour_stops (
-    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    contact_id INTEGER NOT NULL REFERENCES contact_attempts(id) ON DELETE CASCADE,
     tour_stop_id INTEGER NOT NULL REFERENCES tour_stops(id) ON DELETE CASCADE,
     PRIMARY KEY (contact_id, tour_stop_id)
 );

@@ -1,6 +1,6 @@
 package model
 
-type Contact struct {
+type ContactAttempt struct {
 	ID          int64   `json:"id"`
 	OrganizerID int64   `json:"organizer_id"`
 	Method      string  `json:"method"`

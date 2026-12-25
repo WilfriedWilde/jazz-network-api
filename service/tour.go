@@ -210,13 +210,13 @@ func (s *TourService) populateTours(ctx context.Context, userID int64, tours []m
 		return convertToServiceError("populate", "tour_stops by user ID", err)
 	}
 
-	contacts, err := s.repository.ReadAllContactsByUserID(ctx, s.repository.DB, userID)
+	contactAttempts, err := s.repository.ReadAllContactsByUserID(ctx, s.repository.DB, userID)
 	if err != nil {
-		return convertToServiceError("populate", "contacts by user ID", err)
+		return convertToServiceError("populate", "contactAttempts by user ID", err)
 	}
 
-	contactsByOrganizerID := make(map[int64][]model.Contact)
-	for _, c := range contacts {
+	contactsByOrganizerID := make(map[int64][]model.ContactAttempt)
+	for _, c := range contactAttempts {
 		contactsByOrganizerID[c.OrganizerID] = append(contactsByOrganizerID[c.OrganizerID], c)
 	}
 
@@ -227,7 +227,7 @@ func (s *TourService) populateTours(ctx context.Context, userID int64, tours []m
 
 	for i := range tours {
 		tours[i].Stops = stopsByTourID[tours[i].ID]
-		tours[i].Contacts = nil
+		tours[i].ContactAttempts = nil
 		tours[i].ConfirmedGigs = 0
 
 		seen := make(map[int64]bool)
@@ -249,7 +249,7 @@ func (s *TourService) populateTours(ctx context.Context, userID int64, tours []m
 				continue
 			}
 			seen[id] = true
-			tours[i].Contacts = append(tours[i].Contacts, contactsByOrganizerID[id]...)
+			tours[i].ContactAttempts = append(tours[i].ContactAttempts, contactsByOrganizerID[id]...)
 		}
 	}
 
