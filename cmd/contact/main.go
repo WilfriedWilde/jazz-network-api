@@ -26,21 +26,22 @@ func main() {
 	var contacts []CSVContact
 
 	for _, row := range records[1:] {
+		venue := strings.TrimSpace(row[1])
 		emails := strings.TrimSpace(row[6])
 		persons := strings.TrimSpace(row[8])
 
-		if emails == "" && persons == "" {
+		if persons == "" {
 			continue
 		}
 
 		contacts = append(contacts, CSVContact{
-			Venue:   row[1],
+			Venue:   venue,
 			Emails:  emails,
 			Persons: persons,
 		})
 	}
 
-	outputFile, err := os.OpenFile("contacts.csv", os.O_RDWR|os.O_CREATE|os.O_APPEND, 0644)
+	outputFile, err := os.OpenFile("cmd/contact/contacts.csv", os.O_RDWR|os.O_CREATE|os.O_APPEND, 0644)
 	if err != nil {
 		log.Printf("error creating/opening contacts.csv: %w\n", err)
 	}
