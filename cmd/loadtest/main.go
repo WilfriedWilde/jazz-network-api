@@ -38,16 +38,19 @@ func main() {
 	repo := repository.NewEmailJobRepository(db)
 	sender := &mailer.SMTPSender{Addr: serverAddress}
 
-	var userID, organizerID int64
+	var userID, organizerID, contactID int64
 	if err := db.QueryRow("SELECT id FROM users LIMIT 1").Scan(&userID); err != nil {
 		log.Fatalf("seeded user: %v", err)
 	}
 	if err := db.QueryRow("SELECT id FROM organizers LIMIT 1").Scan(&organizerID); err != nil {
 		log.Fatalf("seeded organizer: %v", err)
 	}
+	if err := db.QueryRow("SELECT id FROM contacts LIMIT 1").Scan(&contactID); err != nil {
+		log.Fatalf("seeded contact: %v", err)
+	}
 
 	for i := 0; i < 1000; i++ {
-		_, err := repo.CreateJob(context.Background(), db, userID, organizerID, model.Message{
+		_, err := repo.CreateJob(context.Background(), db, userID, organizerID, contactID, model.Message{
 			To:      fmt.Sprintf("user%d@example.com", i),
 			Subject: fmt.Sprintf("Load test %d", i),
 			Body:    "Hello",

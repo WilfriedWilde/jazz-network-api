@@ -36,16 +36,19 @@ func newTestWorker(t *testing.T, sendErr error) (*Worker, *sql.DB, int64) {
 		t.Fatal(err)
 	}
 
-	var userID, organizerID int64
+	var userID, organizerID, contactID int64
 	if err := db.QueryRow("SELECT id FROM users LIMIT 1").Scan(&userID); err != nil {
 		t.Fatalf("seeded user: %v", err)
 	}
 	if err := db.QueryRow("SELECT id FROM organizers LIMIT 1").Scan(&organizerID); err != nil {
 		t.Fatalf("seeded organizer: %v", err)
 	}
+	if err := db.QueryRow("SELECT id FROM contacts LIMIT 1").Scan(&contactID); err != nil {
+		t.Fatalf("seeded contact: %v", err)
+	}
 
 	jobs := repository.NewEmailJobRepository(db)
-	job, err := jobs.CreateJob(ctx, db, userID, organizerID,
+	job, err := jobs.CreateJob(ctx, db, userID, organizerID, contactID,
 		model.Message{To: "to@example.com", Subject: "Hi", Body: "Hello"})
 	if err != nil {
 		t.Fatal(err)
