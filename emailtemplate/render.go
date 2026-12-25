@@ -9,7 +9,7 @@ import (
 	"text/template"
 )
 
-var ErrNilField = errors.New("template uses an empty optional field")
+var ErrEmptyField = errors.New("template uses an empty field")
 
 var singleLine = strings.NewReplacer("\r", " ", "\n", " ")
 
@@ -42,7 +42,7 @@ func renderPart(part, name, text string, data model.EmailTemplateData) (string, 
 
 	out := buf.String()
 	if n := strings.Count(out, "<nil>"); n > 0 {
-		return "", fmt.Errorf("%s contains %d nil field(s): %w", part, n, ErrNilField)
+		return "", fmt.Errorf("%s contains %d nil field(s): %w", part, n, ErrEmptyField)
 	}
 
 	return out, nil

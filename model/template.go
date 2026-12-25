@@ -24,14 +24,16 @@ type EmailTemplateUpdate struct {
 }
 
 type EmailTemplateData struct {
-	SenderName    string
-	BandName      string
-	TourName      string
-	OrganizerName *string
-	VenueName     string
-	City          *string
-	Country       *string
-	Date          *string
+	SenderName       string
+	BandName         string
+	TourName         string
+	ContactFirstName string
+	ContactLastName  string
+	VenueName        string
+	City             string
+	Country          string
+	StartDate        string
+	EndDate          string
 }
 
 type EmailTemplateInput struct {

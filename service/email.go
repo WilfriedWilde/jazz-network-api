@@ -8,6 +8,7 @@ import (
 	m "jazz-network-api/middleware"
 	"jazz-network-api/model"
 	"jazz-network-api/repository"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ type EmailService struct {
 	tpl             *repository.EmailTemplateRepository
 	tou             *repository.TourRepository
 	org             *repository.OrganizerRepository
+	con             *repository.ContactRepository
 	sup             *repository.SuppressionRepository
 	job             *repository.EmailJobRepository
 	maxEmailsPerDay int
@@ -25,6 +27,7 @@ func newEmailService(
 	tpl *repository.EmailTemplateRepository,
 	tou *repository.TourRepository,
 	org *repository.OrganizerRepository,
+	con *repository.ContactRepository,
 	sup *repository.SuppressionRepository,
 	job *repository.EmailJobRepository,
 	limit int,
@@ -33,13 +36,14 @@ func newEmailService(
 		tpl:             tpl,
 		tou:             tou,
 		org:             org,
+		con:             con,
 		sup:             sup,
 		job:             job,
 		maxEmailsPerDay: limit,
 	}
 }
 
-func (s *EmailService) SendToOrganizers(ctx context.Context, templateID, tourID int64, organizerIDS []int64) (created []model.EmailJob, skipped []model.SkippedOrganizer, err error) {
+func (s *EmailService) SendToContacts(ctx context.Context, templateID, tourID int64, contactIDS []int64) (created []model.EmailJob, skipped []model.SkippedContact, err error) {
 	user, ok := m.UserFromContext(ctx)
 	if !ok {
 		return nil, nil, fmt.Errorf("get user from context")
@@ -67,33 +71,37 @@ func (s *EmailService) SendToOrganizers(ctx context.Context, templateID, tourID 
 		return nil, nil, repository.ErrNotFound
 	}
 
-	organizers, err := s.org.GetByIDs(ctx, tx, user.ID, isAdmin, organizerIDS)
+	contacts, err := s.con.GetByIDs(ctx, tx, contactIDS)
 	if err != nil {
-		return nil, nil, fmt.Errorf("send emails: get organizers: %w", err)
+		return nil, nil, fmt.Errorf("send emails: get contacts: %w", err)
 	}
 
-	found := make(map[int64]bool, len(organizers))
-	for _, o := range organizers {
+	found := make(map[int64]bool, len(contacts))
+	for _, o := range contacts {
 		found[o.ID] = true
 	}
-	for _, id := range organizerIDS {
+	for _, id := range contactIDS {
 		if !found[id] {
-			skipped = append(skipped, model.SkippedOrganizer{
-				OrganizerID: id,
-				Reason:      "organizer not found",
+			skipped = append(skipped, model.SkippedContact{
+				ContactID: id,
+				Reason:    "contact not found",
 			})
 		}
 	}
 
-	emailOf := make(map[int64]string, len(organizers))
 	var addresses []string
-	for _, o := range organizers {
-		addr := firstEmailOf(o.Emails)
+	var organizerIDS []int64
+	for _, c := range contacts {
+		addr := c.Email
+
 		if addr == "" {
 			continue
 		}
-		emailOf[o.ID] = addr
 		addresses = append(addresses, addr)
+
+		if !slices.Contains(organizerIDS, c.OrganizerID) {
+			organizerIDS = append(organizerIDS, c.OrganizerID)
+		}
 	}
 
 	suppressedList, err := s.sup.ListSuppressedEmails(ctx, tx, user.ID, addresses)
@@ -111,48 +119,62 @@ func (s *EmailService) SendToOrganizers(ctx context.Context, templateID, tourID 
 		return nil, nil, fmt.Errorf("send emails: count sent emails: %w", err)
 	}
 
-	seen := make(map[string]bool, len(organizers))
+	organizers, err := s.org.GetByIDs(ctx, tx, user.ID, isAdmin, organizerIDS)
+	if err != nil {
+		return nil, nil, fmt.Errorf("send emails: get organizers: %w", err)
+	}
 
+	organizerByID := make(map[int64]model.Organizer)
 	for _, o := range organizers {
-		addr := emailOf[o.ID]
+		organizerByID[o.ID] = o
+	}
+
+	seen := make(map[string]bool, len(contacts))
+
+	for _, c := range contacts {
+		addr := c.Email
 
 		if addr == "" {
-			skipped = append(skipped, model.SkippedOrganizer{OrganizerID: o.ID, Reason: "organizer doesn't have email"})
+			skipped = append(skipped, model.SkippedContact{ContactID: c.ID, Reason: "organizer doesn't have email"})
 			continue
 		}
 		if suppressed[addr] {
-			skipped = append(skipped, model.SkippedOrganizer{OrganizerID: o.ID, Reason: "email suppressed"})
+			skipped = append(skipped, model.SkippedContact{ContactID: c.ID, Reason: "email suppressed"})
 			continue
 		}
 		if seen[addr] {
-			skipped = append(skipped, model.SkippedOrganizer{OrganizerID: o.ID, Reason: "same email as another selected organizer"})
+			skipped = append(skipped, model.SkippedContact{ContactID: c.ID, Reason: "same email as another selected contact"})
 			continue
 		}
 
+		o := organizerByID[c.OrganizerID]
+
 		data := model.EmailTemplateData{
-			SenderName:    user.Username,
-			BandName:      tour.ProjectName,
-			TourName:      tour.TourName,
-			OrganizerName: optional(o.ContactPersons),
-			VenueName:     o.Name,
-			City:          optional(o.City),
-			Country:       optional(o.Country),
-			Date:          nil,
+			SenderName:       user.Username,
+			BandName:         tour.ProjectName,
+			TourName:         tour.TourName,
+			ContactFirstName: c.FirstName,
+			ContactLastName:  c.LastName,
+			VenueName:        o.Name,
+			City:             o.City,
+			Country:          o.Country,
+			StartDate:        formatTourDate(tour.Start),
+			EndDate:          formatTourDate(tour.End),
 		}
 
 		subject, body, err := e.Render(template, data)
 		if err != nil {
-			if errors.Is(err, e.ErrNilField) {
-				skipped = append(skipped, model.SkippedOrganizer{
-					OrganizerID: o.ID,
-					Reason:      "template needs a field this organizer doesn't have",
+			if errors.Is(err, e.ErrEmptyField) {
+				skipped = append(skipped, model.SkippedContact{
+					ContactID: c.ID,
+					Reason:    "template needs a field this contact doesn't have",
 				})
 				continue
 			}
 			return nil, nil, fmt.Errorf("send emails: render template: %w", err)
 		}
 
-		job, err := s.job.CreateJob(ctx, tx, user.ID, o.ID, model.Message{
+		job, err := s.job.CreateJob(ctx, tx, user.ID, o.ID, c.ID, model.Message{
 			From:    user.Email,
 			ReplyTo: user.Email,
 			To:      addr,
@@ -178,19 +200,13 @@ func (s *EmailService) SendToOrganizers(ctx context.Context, templateID, tourID 
 	return created, skipped, nil
 }
 
-func optional(s string) *string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
-func firstEmailOf(s string) string {
-	return strings.ToLower(strings.TrimSpace(strings.Split(s, ";")[0]))
-}
-
 func startOfDay() string {
 	now := time.Now().UTC()
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
+}
+
+func formatTourDate(d string) string {
+	s := strings.Split(d, "-")
+	slices.Reverse(s)
+	return strings.Join(s, ".")
 }

@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	jobColumns = `id, user_id, organizer_id, to_email, subject, body, status,
+	jobColumns = `id, user_id, organizer_id, contact_id, to_email, subject, body, status,
 		error, provider_message_id, attempts, next_attempt_at, created_at, updated_at`
 
 	createJobQuery = `
-		INSERT INTO email_jobs(user_id, organizer_id, to_email, subject, body)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO email_jobs(user_id, organizer_id, contact_id, to_email, subject, body)
+		VALUES (?, ?, ?, ?, ?, ?)
 		RETURNING ` + jobColumns
 
 	claimNextJobQuery = `
@@ -67,8 +67,8 @@ func NewEmailJobRepository(db *sql.DB) *EmailJobRepository {
 	return &EmailJobRepository{DB: db}
 }
 
-func (r *EmailJobRepository) CreateJob(ctx context.Context, db DBTX, userID, organizerID int64, m model.Message) (model.EmailJob, error) {
-	return scanJob(db.QueryRowContext(ctx, createJobQuery, userID, organizerID, m.To, m.Subject, m.Body))
+func (r *EmailJobRepository) CreateJob(ctx context.Context, db DBTX, userID, organizerID, contactID int64, m model.Message) (model.EmailJob, error) {
+	return scanJob(db.QueryRowContext(ctx, createJobQuery, userID, organizerID, contactID, m.To, m.Subject, m.Body))
 }
 
 func (r *EmailJobRepository) ClaimNextJob(ctx context.Context, now string) (model.EmailJob, error) {

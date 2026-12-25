@@ -129,7 +129,7 @@ func (o *Organizer) ToOrganizerJSON() OrganizerJSON {
 	}
 }
 
-type SkippedOrganizer struct {
-	OrganizerID int64
-	Reason      string
+type SkippedContact struct {
+	ContactID int64
+	Reason    string
 }
