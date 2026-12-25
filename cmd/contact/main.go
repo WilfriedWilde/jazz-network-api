@@ -6,6 +6,7 @@ import (
 	"jazz-network-api/spreadsheet"
 	"log"
 	"os"
+	"strings"
 )
 
 type CSVContact struct {
@@ -25,10 +26,17 @@ func main() {
 	var contacts []CSVContact
 
 	for _, row := range records[1:] {
+		emails := strings.TrimSpace(row[6])
+		persons := strings.TrimSpace(row[8])
+
+		if emails == "" && persons == "" {
+			continue
+		}
+
 		contacts = append(contacts, CSVContact{
 			Venue:   row[1],
-			Emails:  row[6],
-			Persons: row[8],
+			Emails:  emails,
+			Persons: persons,
 		})
 	}
 
