@@ -67,8 +67,8 @@ func NewEmailJobRepository(db *sql.DB) *EmailJobRepository {
 	return &EmailJobRepository{DB: db}
 }
 
-func (r *EmailJobRepository) CreateJob(ctx context.Context, userID, organizerID int64, m model.Message) (model.EmailJob, error) {
-	return scanJob(r.DB.QueryRowContext(ctx, createJobQuery, userID, organizerID, m.To, m.Subject, m.Body))
+func (r *EmailJobRepository) CreateJob(ctx context.Context, db DBTX, userID, organizerID int64, m model.Message) (model.EmailJob, error) {
+	return scanJob(db.QueryRowContext(ctx, createJobQuery, userID, organizerID, m.To, m.Subject, m.Body))
 }
 
 func (r *EmailJobRepository) ClaimNextJob(ctx context.Context, now string) (model.EmailJob, error) {

@@ -47,7 +47,7 @@ func main() {
 	}
 
 	for i := 0; i < 1000; i++ {
-		_, err := repo.CreateJob(context.Background(), userID, organizerID, model.Message{
+		_, err := repo.CreateJob(context.Background(), db, userID, organizerID, model.Message{
 			To:      fmt.Sprintf("user%d@example.com", i),
 			Subject: fmt.Sprintf("Load test %d", i),
 			Body:    "Hello",

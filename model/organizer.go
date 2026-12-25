@@ -128,3 +128,8 @@ func (o *Organizer) ToOrganizerJSON() OrganizerJSON {
 		PublicVisibility: o.PublicVisibility,
 	}
 }
+
+type SkippedOrganizer struct {
+	OrganizerID int64
+	Reason      string
+}

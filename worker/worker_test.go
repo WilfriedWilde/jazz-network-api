@@ -45,7 +45,7 @@ func newTestWorker(t *testing.T, sendErr error) (*Worker, *sql.DB, int64) {
 	}
 
 	jobs := repository.NewEmailJobRepository(db)
-	job, err := jobs.CreateJob(ctx, userID, organizerID,
+	job, err := jobs.CreateJob(ctx, db, userID, organizerID,
 		model.Message{To: "to@example.com", Subject: "Hi", Body: "Hello"})
 	if err != nil {
 		t.Fatal(err)

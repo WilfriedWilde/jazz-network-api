@@ -8,11 +8,11 @@ import (
 
 func buildIDQueryArguments(query string, ids []int64) (string, []any) {
 	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
+	args := make([]any, 0)
 
 	for i, id := range ids {
 		placeholders[i] = "?"
-		args[i] = id
+		args = append(args, id)
 	}
 
 	return fmt.Sprintf(query, strings.Join(placeholders, ", ")), args

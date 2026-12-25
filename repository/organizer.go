@@ -13,8 +13,12 @@ import (
 )
 
 const (
+	organizerColumns = `id, type, name, country, city, address, websites, emails,
+		phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility
+	`
+
 	readOrganizerByIDQuery = `
-		SELECT id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility
+		SELECT ` + organizerColumns + `
 		FROM organizers
 		WHERE id = ?
 		AND (
@@ -22,6 +26,18 @@ const (
 			OR user_id = ?
 			OR (user_id IS NULL AND ?)
 		)
+	`
+
+	getOrganizersByIdsQuery = `
+		SELECT ` + organizerColumns + `
+		FROM organizers
+		WHERE id IN (%s)
+		AND (
+			public_visibility = TRUE
+			OR user_id = ?
+			OR (user_id IS NULL AND ?)
+		)
+		ORDER BY id ASC
 	`
 
 	readAllOrganizersQuery = `
@@ -36,8 +52,7 @@ const (
 	createOrganizerQuery = `
 		INSERT INTO organizers(user_id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility)
 		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		RETURNING id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility
-	`
+		RETURNING ` + organizerColumns
 
 	deleteOrganizerQuery = `
 		DELETE FROM organizers
@@ -88,8 +103,7 @@ const (
 		UPDATE organizers
 		SET %s
 		WHERE id = ?
-		RETURNING id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility
-	`
+		RETURNING ` + organizerColumns
 )
 
 type OrganizerRepository struct {
@@ -101,23 +115,33 @@ func NewOrganizerRepository(db *sql.DB) *OrganizerRepository {
 }
 
 func (r *OrganizerRepository) Read(ctx context.Context, db DBTX, organizerID, userID int64, isAdmin bool) (model.Organizer, error) {
-	var organizer model.Organizer
+	return scanOrganizer(db.QueryRowContext(ctx, readOrganizerByIDQuery, organizerID, userID, isAdmin))
+}
 
-	if err := db.QueryRowContext(ctx, readOrganizerByIDQuery, organizerID, userID, isAdmin).Scan(
-		&organizer.ID, &organizer.Type, &organizer.Name,
-		&organizer.Country, &organizer.City, &organizer.Address,
-		&organizer.Websites, &organizer.Emails, &organizer.PhoneNumbers,
-		&organizer.ContactPersons, &organizer.Schedule, &organizer.Notes,
-		&organizer.Latitude, &organizer.Longitude, &organizer.PublicVisibility,
-	); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return model.Organizer{}, ErrNotFound
+func (r *OrganizerRepository) GetByIDs(ctx context.Context, db DBTX, userID int64, isAdmin bool, ids []int64) ([]model.Organizer, error) {
+	query, args := buildIDQueryArguments(getOrganizersByIdsQuery, ids)
+	args = append(args, userID, isAdmin)
+
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get organizers by ids: %w", err)
+	}
+	defer rows.Close()
+
+	var organizers []model.Organizer
+	for rows.Next() {
+		o, err := scanOrganizer(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan organizer by ids: %w", err)
 		}
 
-		return model.Organizer{}, fmt.Errorf("read organizer by id: %w", err)
+		organizers = append(organizers, o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate organizers by ids: %w", err)
 	}
 
-	return organizer, nil
+	return organizers, nil
 }
 
 func (r *OrganizerRepository) ReadAll(ctx context.Context, db DBTX, userID int64, isAdmin bool) ([]model.Organizer, error) {
@@ -130,15 +154,8 @@ func (r *OrganizerRepository) ReadAll(ctx context.Context, db DBTX, userID int64
 	organizers := make([]model.Organizer, 0)
 
 	for rows.Next() {
-		o := model.Organizer{}
-
-		if err := rows.Scan(
-			&o.ID, &o.Type, &o.Name,
-			&o.Country, &o.City, &o.Address,
-			&o.Websites, &o.Emails, &o.PhoneNumbers,
-			&o.ContactPersons, &o.Schedule, &o.Notes,
-			&o.Latitude, &o.Longitude, &o.PublicVisibility,
-		); err != nil {
+		o, err := scanOrganizer(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan organizer: %w", err)
 		}
 
@@ -152,28 +169,12 @@ func (r *OrganizerRepository) ReadAll(ctx context.Context, db DBTX, userID int64
 }
 
 func (r *OrganizerRepository) Create(ctx context.Context, db DBTX, o model.OrganizerCreate) (model.Organizer, error) {
-	var organizer model.Organizer
-
-	if err := db.QueryRowContext(ctx, createOrganizerQuery,
+	return scanOrganizer(db.QueryRowContext(ctx, createOrganizerQuery,
 		o.UserID, o.Type, o.Name, o.Country, o.City, o.Address,
 		o.Websites, o.Emails, o.PhoneNumbers, o.ContactPersons,
 		o.Schedule, o.Notes, o.Latitude, o.Longitude,
 		o.PublicVisibility,
-	).Scan(
-		&organizer.ID, &organizer.Type, &organizer.Name,
-		&organizer.Country, &organizer.City, &organizer.Address,
-		&organizer.Websites, &organizer.Emails, &organizer.PhoneNumbers,
-		&organizer.ContactPersons, &organizer.Schedule, &organizer.Notes,
-		&organizer.Latitude, &organizer.Longitude, &organizer.PublicVisibility,
-	); err != nil {
-		if errors.Is(err, sqlite3.ErrConstraintUnique) {
-			return model.Organizer{}, ErrDuplicate
-		}
-
-		return model.Organizer{}, fmt.Errorf("create organizer: %w", err)
-	}
-
-	return organizer, nil
+	))
 }
 
 func (r *OrganizerRepository) Exists(ctx context.Context, db DBTX, id int64) (bool, error) {
@@ -183,7 +184,6 @@ func (r *OrganizerRepository) Exists(ctx context.Context, db DBTX, id int64) (bo
 }
 
 func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o model.OrganizerUpdate) (model.Organizer, error) {
-	var organizer model.Organizer
 	var placeholders []string
 	var args []any
 
@@ -254,21 +254,7 @@ func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o m
 
 	query := fmt.Sprintf(updateOrganizerQuery, strings.Join(placeholders, ", "))
 
-	if err := db.QueryRowContext(ctx, query, append(args, id)...).Scan(
-		&organizer.ID, &organizer.Type, &organizer.Name,
-		&organizer.Country, &organizer.City, &organizer.Address,
-		&organizer.Websites, &organizer.Emails, &organizer.PhoneNumbers,
-		&organizer.ContactPersons, &organizer.Schedule, &organizer.Notes,
-		&organizer.Latitude, &organizer.Longitude, &organizer.PublicVisibility,
-	); err != nil {
-		if errors.Is(err, sqlite3.ErrConstraintUnique) {
-			return model.Organizer{}, ErrDuplicate
-		}
-
-		return model.Organizer{}, fmt.Errorf("update organizer: %w", err)
-	}
-
-	return organizer, nil
+	return scanOrganizer(db.QueryRowContext(ctx, query, append(args, id)...))
 }
 
 func (r *OrganizerRepository) Delete(ctx context.Context, db DBTX, organizerID int64) error {
@@ -369,4 +355,33 @@ func (r *OrganizerRepository) DeleteOrganizerAccommodations(ctx context.Context,
 	}
 
 	return nil
+}
+
+func scanOrganizer(row rowScanner) (model.Organizer, error) {
+	var o model.Organizer
+
+	err := row.Scan(&o.ID, &o.Type, &o.Name,
+		&o.Country, &o.City, &o.Address,
+		&o.Websites, &o.Emails, &o.PhoneNumbers,
+		&o.ContactPersons, &o.Schedule, &o.Notes,
+		&o.Latitude, &o.Longitude, &o.PublicVisibility)
+
+	return o, mapOrganizerErr(err)
+}
+
+func mapOrganizerErr(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+
+	var se sqlite3.Error
+	if errors.As(err, &se) && se.ExtendedCode == sqlite3.ErrConstraintUnique {
+		return ErrDuplicate
+	}
+
+	return err
 }

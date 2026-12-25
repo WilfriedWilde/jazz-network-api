@@ -2,6 +2,7 @@ package model
 
 type Tour struct {
 	ID            int64      `json:"id"`
+	UserID        int64      `json:"-"`
 	TourName      string     `json:"tour_name"`
 	ProjectName   string     `json:"project_name"`
 	Start         string     `json:"start"`

@@ -48,7 +48,7 @@ const (
 	`
 
 	readTourByIDQuery = `
-		SELECT id, tour_name, project_name, start_date, end_date
+		SELECT id, user_id, tour_name, project_name, start_date, end_date
 		FROM tours
 		WHERE id = ?
 	`
@@ -215,7 +215,7 @@ func (r *TourRepository) Read(ctx context.Context, db DBTX, tourID int64) (model
 	var tour model.Tour
 
 	if err := db.QueryRowContext(ctx, readTourByIDQuery, tourID).Scan(
-		&tour.ID, &tour.TourName, &tour.ProjectName, &tour.Start, &tour.End,
+		&tour.ID, &tour.UserID, &tour.TourName, &tour.ProjectName, &tour.Start, &tour.End,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Tour{}, ErrNotFound
