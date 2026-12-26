@@ -40,6 +40,12 @@ const (
 		ORDER BY id ASC
 	`
 
+	getOrganizerIDByNameQuery = `
+		SELECT id
+		FROM organizers
+		WHERE name = ?
+	`
+
 	readAllOrganizersQuery = `
 		SELECT id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility 
 		FROM organizers
@@ -50,8 +56,8 @@ const (
 	`
 
 	createOrganizerQuery = `
-		INSERT INTO organizers(user_id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO organizers(user_id, type, name, country, city, address, websites, phone_numbers, schedule, notes, latitude, longitude, public_visibility)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		RETURNING ` + organizerColumns
 
 	deleteOrganizerQuery = `
@@ -144,6 +150,12 @@ func (r *OrganizerRepository) GetByIDs(ctx context.Context, db DBTX, userID int6
 	return organizers, nil
 }
 
+func (r *OrganizerRepository) GetIDByName(ctx context.Context, db DBTX, name string) (int64, error) {
+	var id int64
+	err := db.QueryRowContext(ctx, getOrganizerIDByNameQuery, name).Scan(&id)
+	return id, mapOrganizerErr(err)
+}
+
 func (r *OrganizerRepository) ReadAll(ctx context.Context, db DBTX, userID int64, isAdmin bool) ([]model.Organizer, error) {
 	rows, err := db.QueryContext(ctx, readAllOrganizersQuery, userID, isAdmin)
 	if err != nil {
@@ -171,9 +183,8 @@ func (r *OrganizerRepository) ReadAll(ctx context.Context, db DBTX, userID int64
 func (r *OrganizerRepository) Create(ctx context.Context, db DBTX, o model.OrganizerCreate) (model.Organizer, error) {
 	return scanOrganizer(db.QueryRowContext(ctx, createOrganizerQuery,
 		o.UserID, o.Type, o.Name, o.Country, o.City, o.Address,
-		o.Websites, o.Emails, o.PhoneNumbers, o.ContactPersons,
-		o.Schedule, o.Notes, o.Latitude, o.Longitude,
-		o.PublicVisibility,
+		o.Websites, o.PhoneNumbers, o.Schedule, o.Notes,
+		o.Latitude, o.Longitude, o.PublicVisibility,
 	))
 }
 

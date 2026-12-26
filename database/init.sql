@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS contacts {
+CREATE TABLE IF NOT EXISTS contacts (
     id INTEGER PRIMARY KEY,
     organizer_id INTEGER NOT NULL REFERENCES organizers(id) ON DELETE CASCADE,
     first_name TEXT CHECK (first_name IS NULL OR length(trim(first_name)) > 0),
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS contacts {
     email TEXT COLLATE NOCASE CHECK (email IS NULL OR length(trim(email)) > 0),
     UNIQUE (organizer_id, email),
     CHECK (email IS NOT NULL OR first_name IS NOT NULL OR last_name IS NOT NULL)
-};
+);
 
 CREATE TABLE IF NOT EXISTS contact_attempts (
     id INTEGER PRIMARY KEY,

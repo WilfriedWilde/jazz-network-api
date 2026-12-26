@@ -62,9 +62,7 @@ type OrganizerCreate struct {
 	City             string
 	Address          string
 	Websites         string
-	Emails           string
 	PhoneNumbers     string
-	ContactPersons   string
 	Schedule         string
 	Notes            string
 	Latitude         float64
@@ -98,9 +96,7 @@ func (o *OrganizerInput) ToOrganizerCreate() OrganizerCreate {
 		City:             o.City,
 		Address:          o.Address,
 		Websites:         strings.Join(o.Websites, ";"),
-		Emails:           strings.Join(o.Emails, ";"),
 		PhoneNumbers:     strings.Join(o.PhoneNumbers, ";"),
-		ContactPersons:   strings.Join(o.ContactPersons, ";"),
 		Schedule:         o.Schedule,
 		Notes:            o.Notes,
 		Latitude:         *o.Latitude,

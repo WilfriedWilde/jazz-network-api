@@ -10,11 +10,12 @@ import (
 )
 
 type OrganizerService struct {
-	repository *repository.OrganizerRepository
+	org *repository.OrganizerRepository
+	con *repository.ContactRepository
 }
 
 func NewOrganizerService(r *repository.OrganizerRepository) *OrganizerService {
-	return &OrganizerService{repository: r}
+	return &OrganizerService{org: r}
 }
 
 func (s *OrganizerService) Read(ctx context.Context, organizerID int64) (model.Organizer, error) {
@@ -25,7 +26,7 @@ func (s *OrganizerService) Read(ctx context.Context, organizerID int64) (model.O
 
 	isAdmin := user.AccessLevel == adminAccessLevel
 
-	organizer, err := s.repository.Read(ctx, s.repository.DB, organizerID, user.ID, isAdmin)
+	organizer, err := s.org.Read(ctx, s.org.DB, organizerID, user.ID, isAdmin)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("read", "organizer", err)
 	}
@@ -41,7 +42,7 @@ func (s *OrganizerService) ReadAll(ctx context.Context) ([]model.Organizer, erro
 
 	isAdmin := user.AccessLevel == adminAccessLevel
 
-	organizers, err := s.repository.ReadAll(ctx, s.repository.DB, user.ID, isAdmin)
+	organizers, err := s.org.ReadAll(ctx, s.org.DB, user.ID, isAdmin)
 	if err != nil {
 		return nil, convertToServiceError("read all", "organizers", err)
 	}
@@ -54,26 +55,44 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 		return model.Organizer{}, err
 	}
 
+	tx, err := s.org.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return model.Organizer{}, fmt.Errorf("begin tx create organizer: %w", err)
+	}
+	defer func() error {
+		return tx.Rollback()
+	}()
+
 	user, ok := m.UserFromContext(ctx)
 	if !ok {
 		return model.Organizer{}, fmt.Errorf("get user from context")
 	}
 
+	isAdmin := user.AccessLevel == adminAccessLevel
+
 	createOrganizer := input.ToOrganizerCreate()
-	if user.AccessLevel != adminAccessLevel {
+	if !isAdmin {
 		createOrganizer.UserID = &user.ID
 	}
-
-	organizer, err := s.repository.Create(ctx, s.repository.DB, createOrganizer)
+	// TODO: add a field Contacts []Contact to Organizers models
+	organizer, err := s.org.Create(ctx, tx, createOrganizer)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("create", "organizer", err)
+	}
+
+	contacts, err := s.con.Create(ctx, tx, user.ID, isAdmin, model.ContactCreate{
+		OrganizerID: organizer.ID,
+	})
+
+	if err := tx.Commit(); err != nil {
+		return model.Organizer{}, fmt.Errorf("commit create organizer: %w", err)
 	}
 
 	return organizer, nil
 }
 
 func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force bool) error {
-	tx, err := s.repository.DB.BeginTx(ctx, nil)
+	tx, err := s.org.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx delete organizer: %w", err)
 	}
@@ -82,7 +101,7 @@ func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force 
 	}()
 
 	// check if organizer is referenced by tour_stop
-	tourStopIDs, err := s.repository.ReadTourStopIDsByOrganizerID(ctx, tx, organizerID)
+	tourStopIDs, err := s.org.ReadTourStopIDsByOrganizerID(ctx, tx, organizerID)
 	if err != nil {
 		return convertToServiceError("read", "tour_stops IDs by organizer ID", err)
 	}
@@ -92,23 +111,23 @@ func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force 
 		// reset referencing tour_stops to organizer_id = NULL and type = free_day
 		// delete tour_stop referencers: contact_tour_stops, tour_stop_finances, travels and accommodations
 		if force {
-			if err := s.repository.ResetOrganizerTourStops(ctx, tx, tourStopIDs); err != nil {
+			if err := s.org.ResetOrganizerTourStops(ctx, tx, tourStopIDs); err != nil {
 				return convertToServiceError("update", "tour_stops (organizer)", err)
 			}
 
-			if err := s.repository.DeleteOrganizerContactTourStops(ctx, tx, tourStopIDs); err != nil {
+			if err := s.org.DeleteOrganizerContactTourStops(ctx, tx, tourStopIDs); err != nil {
 				return convertToServiceError("delete", "tour_stop_finances by tour_stops IDs (organizer)", err)
 			}
 
-			if err := s.repository.DeleteOrganizerTourStopFinances(ctx, tx, tourStopIDs); err != nil {
+			if err := s.org.DeleteOrganizerTourStopFinances(ctx, tx, tourStopIDs); err != nil {
 				return convertToServiceError("delete", "tour_stop_finances by tour_stops IDs (organizer)", err)
 			}
 
-			if err := s.repository.DeleteOrganizerTravels(ctx, tx, tourStopIDs); err != nil {
+			if err := s.org.DeleteOrganizerTravels(ctx, tx, tourStopIDs); err != nil {
 				return convertToServiceError("delete", "travels by tour_stops IDs (organizer)", err)
 			}
 
-			if err := s.repository.DeleteOrganizerAccommodations(ctx, tx, tourStopIDs); err != nil {
+			if err := s.org.DeleteOrganizerAccommodations(ctx, tx, tourStopIDs); err != nil {
 				return convertToServiceError("delete", "accommodations by tour_stops IDs (organizer)", err)
 			}
 		} else {
@@ -118,7 +137,7 @@ func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force 
 	}
 
 	// delete organizer
-	if err := s.repository.Delete(ctx, tx, organizerID); err != nil {
+	if err := s.org.Delete(ctx, tx, organizerID); err != nil {
 		return convertToServiceError("delete", "organizer", err)
 	}
 
@@ -130,7 +149,7 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 		return model.Organizer{}, err
 	}
 
-	exists, err := s.repository.Exists(ctx, s.repository.DB, id)
+	exists, err := s.org.Exists(ctx, s.org.DB, id)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("check existence", "organizer", err)
 	}
@@ -139,7 +158,7 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 		return model.Organizer{}, ErrNotFound
 	}
 
-	organizer, err := s.repository.Update(ctx, s.repository.DB, id, update)
+	organizer, err := s.org.Update(ctx, s.org.DB, id, update)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("update", "organizer", err)
 	}

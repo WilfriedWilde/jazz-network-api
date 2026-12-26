@@ -31,7 +31,7 @@ func InitDB(ctx context.Context, path string) (*sql.DB, error) {
 
 	if !exists {
 		if err := seed(ctx, db); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("seed: %w", err)
 		}
 	}
 

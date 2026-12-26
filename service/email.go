@@ -71,7 +71,7 @@ func (s *EmailService) SendToContacts(ctx context.Context, templateID, tourID in
 		return nil, nil, repository.ErrNotFound
 	}
 
-	contacts, err := s.con.GetByIDs(ctx, tx, contactIDS)
+	contacts, err := s.con.GetByIDs(ctx, tx, user.ID, isAdmin, contactIDS)
 	if err != nil {
 		return nil, nil, fmt.Errorf("send emails: get contacts: %w", err)
 	}
