@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"jazz-network-api/model"
+	"strings"
 
 	"github.com/mattn/go-sqlite3"
 )
@@ -71,6 +72,12 @@ const (
 			SELECT 1
 			WHERE email = ?  AND organizer_id IN (` + readableOrganizers + `)
 		)`
+
+	updateContactQuery = `
+		UPDATE contacts
+		SET %s
+		WHERE id = ? AND organizer_id IN (` + writableOrganizers + `)
+		RETURNING ` + contactColumns
 
 	deleteContactQuery = `
 		DELETE FROM contacts
@@ -153,6 +160,36 @@ func (r *ContactRepository) ListByOrganizers(ctx context.Context, db DBTX, userI
 		return nil, fmt.Errorf("iterate contacts by organizers: %w", err)
 	}
 	return contacts, nil
+}
+
+func (r *ContactRepository) Update(ctx context.Context, db DBTX, c model.ContactUpdate) (model.Contact, error) {
+	var placeholders []string
+	var args []any
+
+	addColumnValue := func(col string, val any) {
+		placeholders = append(placeholders, col+" = ?")
+		args = append(args, val)
+	}
+
+	if c.FirstName != nil {
+		addColumnValue("first_name", *c.FirstName)
+	}
+
+	if c.LastName != nil {
+		addColumnValue("last_name", *c.LastName)
+	}
+
+	if c.Email != nil {
+		addColumnValue("email", *c.Email)
+	}
+
+	if len(args) == 0 {
+		return model.Contact{}, ErrNothingToUpdate
+	}
+
+	query := fmt.Sprintf(updateContactQuery, strings.Join(placeholders, ", "))
+
+	return scanContact(db.QueryRowContext(ctx, query, append(args, c.ID)...))
 }
 
 func (r *ContactRepository) Delete(ctx context.Context, db DBTX, userID int64, isAdmin bool, id int64) error {

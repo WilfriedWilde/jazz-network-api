@@ -113,9 +113,7 @@ func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force 
 	if err != nil {
 		return fmt.Errorf("begin tx delete organizer: %w", err)
 	}
-	defer func() error {
-		return tx.Rollback()
-	}()
+	defer tx.Rollback()
 
 	// check if organizer is referenced by tour_stop
 	tourStopIDs, err := s.org.ReadTourStopIDsByOrganizerID(ctx, tx, organizerID)
@@ -162,11 +160,24 @@ func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force 
 }
 
 func (s *OrganizerService) Update(ctx context.Context, id int64, update model.OrganizerUpdate) (model.Organizer, error) {
-	if err := validation.ValidateOrganizerUpdate(update); err != nil {
+	user, ok := m.UserFromContext(ctx)
+	if !ok {
+		return model.Organizer{}, fmt.Errorf("get user from context")
+	}
+
+	isAdmin := user.AccessLevel == adminAccessLevel
+
+	if err := validation.ValidateOrganizerUpdate(ctx, s.con, user.ID, isAdmin, update); err != nil {
 		return model.Organizer{}, err
 	}
 
-	exists, err := s.org.Exists(ctx, s.org.DB, id)
+	tx, err := s.org.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return model.Organizer{}, fmt.Errorf("begin tx update organizer: %w", err)
+	}
+	defer tx.Rollback()
+
+	exists, err := s.org.Exists(ctx, tx, id)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("check existence", "organizer", err)
 	}
@@ -175,9 +186,26 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 		return model.Organizer{}, ErrNotFound
 	}
 
-	organizer, err := s.org.Update(ctx, s.org.DB, id, update)
+	organizer, err := s.org.Update(ctx, tx, id, update)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("update", "organizer", err)
+	}
+
+	organizer.Contacts = make([]model.Contact, 0, len(update.Contacts))
+
+	if update.Contacts != nil {
+		for i, c := range update.Contacts {
+			contact, err := s.con.Update(ctx, tx, c)
+			if err != nil {
+				return model.Organizer{}, convertToServiceError("update", "contact", err)
+			}
+
+			organizer.Contacts[i] = contact
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return model.Organizer{}, fmt.Errorf("commit update organizer: %w", err)
 	}
 
 	return organizer, nil
