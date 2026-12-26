@@ -10,9 +10,8 @@ type Organizer struct {
 	City             string
 	Address          string
 	Websites         string
-	Emails           string
+	Contacts         []Contact
 	PhoneNumbers     string
-	ContactPersons   string
 	Schedule         string
 	Notes            string
 	Latitude         float64
@@ -21,20 +20,19 @@ type Organizer struct {
 }
 
 type OrganizerInput struct {
-	Type             string   `json:"type"`
-	Name             string   `json:"name"`
-	Country          string   `json:"country"`
-	City             string   `json:"city"`
-	Address          string   `json:"address"`
-	Websites         []string `json:"websites"`
-	Emails           []string `json:"emails"`
-	PhoneNumbers     []string `json:"phone_numbers"`
-	ContactPersons   []string `json:"contact_persons"`
-	Schedule         string   `json:"schedule"`
-	Notes            string   `json:"notes"`
-	Latitude         *float64 `json:"latitude"`
-	Longitude        *float64 `json:"longitude"`
-	PublicVisibility *bool    `json:"public_visibility"`
+	Type             string    `json:"type"`
+	Name             string    `json:"name"`
+	Country          string    `json:"country"`
+	City             string    `json:"city"`
+	Address          string    `json:"address"`
+	Websites         []string  `json:"websites"`
+	Contacts         []Contact `json:"contacts"`
+	PhoneNumbers     []string  `json:"phone_numbers"`
+	Schedule         string    `json:"schedule"`
+	Notes            string    `json:"notes"`
+	Latitude         *float64  `json:"latitude"`
+	Longitude        *float64  `json:"longitude"`
+	PublicVisibility *bool     `json:"public_visibility"`
 }
 
 type OrganizerUpdate struct {
@@ -44,9 +42,7 @@ type OrganizerUpdate struct {
 	City             *string  `json:"city"`
 	Address          *string  `json:"address"`
 	Websites         []string `json:"websites"`
-	Emails           []string `json:"emails"`
 	PhoneNumbers     []string `json:"phone_numbers"`
-	ContactPersons   []string `json:"contact_persons"`
 	Schedule         *string  `json:"schedule"`
 	Notes            *string  `json:"notes"`
 	Latitude         *float64 `json:"latitude"`
@@ -78,9 +74,8 @@ type OrganizerJSON struct {
 	City             string   `json:"city"`
 	Address          string   `json:"address"`
 	Websites         []string `json:"websites"`
-	Emails           []string `json:"emails"`
+	Contacts         []Contact
 	PhoneNumbers     []string `json:"phone_numbers"`
-	ContactPersons   []string `json:"contact_persons"`
 	Schedule         string   `json:"schedule"`
 	Notes            string   `json:"notes"`
 	Latitude         float64  `json:"latitude"`
@@ -114,9 +109,8 @@ func (o *Organizer) ToOrganizerJSON() OrganizerJSON {
 		City:             o.City,
 		Address:          o.Address,
 		Websites:         strings.Split(o.Websites, ";"),
-		Emails:           strings.Split(o.Emails, ";"),
+		Contacts:         o.Contacts,
 		PhoneNumbers:     strings.Split(o.PhoneNumbers, ";"),
-		ContactPersons:   strings.Split(o.ContactPersons, ";"),
 		Schedule:         o.Schedule,
 		Notes:            o.Notes,
 		Latitude:         o.Latitude,

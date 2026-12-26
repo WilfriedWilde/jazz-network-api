@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/nyaruka/phonenumbers/v2"
@@ -78,11 +79,26 @@ func ValidateOrganizerInput(input model.OrganizerInput) error {
 		}
 	}
 
-	// emails valid format
-	for _, e := range input.Emails {
-		if !IsValidEmail(e) {
-			addFieldErr("emails", "wrong format")
-			break
+	// either contacts email or name required
+	if len(input.Contacts) > 0 {
+		hasEmail := slices.ContainsFunc(input.Contacts, func(c model.Contact) bool {
+			return strings.TrimSpace(c.Email) != ""
+		})
+		hasName := slices.ContainsFunc(input.Contacts, func(c model.Contact) bool {
+			return strings.TrimSpace(c.FirstName) != "" || strings.TrimSpace(c.LastName) != ""
+		})
+
+		if !hasEmail && !hasName {
+			addFieldErr("contacts", "each contact needs at least a name or an email")
+		} else {
+			for _, c := range input.Contacts {
+				if hasEmail {
+					if !IsValidEmail(c.Email) { // email valid format
+						addFieldErr("contacts email", "wrong format")
+						break
+					}
+				}
+			}
 		}
 	}
 
@@ -180,14 +196,6 @@ func ValidateOrganizerUpdate(update model.OrganizerUpdate) error {
 	for _, w := range update.Websites {
 		if !isValidWebsite(w) {
 			addFieldErr("websites", "wrong format")
-			break
-		}
-	}
-
-	// emails valid format
-	for _, e := range update.Emails {
-		if !IsValidEmail(e) {
-			addFieldErr("emails", "wrong format")
 			break
 		}
 	}

@@ -74,15 +74,26 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 	if !isAdmin {
 		createOrganizer.UserID = &user.ID
 	}
-	// TODO: add a field Contacts []Contact to Organizers models
+
 	organizer, err := s.org.Create(ctx, tx, createOrganizer)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("create", "organizer", err)
 	}
 
-	contacts, err := s.con.Create(ctx, tx, user.ID, isAdmin, model.ContactCreate{
-		OrganizerID: organizer.ID,
-	})
+	organizer.Contacts = make([]model.Contact, 0, len(input.Contacts))
+	for _, c := range input.Contacts {
+		contact, err := s.con.Create(ctx, tx, user.ID, isAdmin, model.ContactCreate{
+			OrganizerID: organizer.ID,
+			FirstName:   c.FirstName,
+			LastName:    c.LastName,
+			Email:       c.Email,
+		})
+		if err != nil {
+			return model.Organizer{}, fmt.Errorf("create contact: %w", err)
+		}
+
+		organizer.Contacts = append(organizer.Contacts, contact)
+	}
 
 	if err := tx.Commit(); err != nil {
 		return model.Organizer{}, fmt.Errorf("commit create organizer: %w", err)
