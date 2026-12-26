@@ -31,6 +31,10 @@ func (s *OrganizerService) Read(ctx context.Context, organizerID int64) (model.O
 		return model.Organizer{}, convertToServiceError("read", "organizer", err)
 	}
 
+	if err := s.attachContacts(ctx, s.con.DB, user.ID, isAdmin, []model.Organizer{organizer}); err != nil {
+		convertToServiceError("attach contacts", "organizer", err)
+	}
+
 	return organizer, nil
 }
 
@@ -47,11 +51,22 @@ func (s *OrganizerService) ReadAll(ctx context.Context) ([]model.Organizer, erro
 		return nil, convertToServiceError("read all", "organizers", err)
 	}
 
+	if err := s.attachContacts(ctx, s.con.DB, user.ID, isAdmin, organizers); err != nil {
+		convertToServiceError("attach contacts", "organizer", err)
+	}
+
 	return organizers, nil
 }
 
 func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInput) (model.Organizer, error) {
-	if err := validation.ValidateOrganizerInput(input); err != nil {
+	user, ok := m.UserFromContext(ctx)
+	if !ok {
+		return model.Organizer{}, fmt.Errorf("get user from context")
+	}
+
+	isAdmin := user.AccessLevel == adminAccessLevel
+
+	if err := validation.ValidateOrganizerInput(ctx, s.con, user.ID, isAdmin, input); err != nil {
 		return model.Organizer{}, err
 	}
 
@@ -59,16 +74,7 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 	if err != nil {
 		return model.Organizer{}, fmt.Errorf("begin tx create organizer: %w", err)
 	}
-	defer func() error {
-		return tx.Rollback()
-	}()
-
-	user, ok := m.UserFromContext(ctx)
-	if !ok {
-		return model.Organizer{}, fmt.Errorf("get user from context")
-	}
-
-	isAdmin := user.AccessLevel == adminAccessLevel
+	defer tx.Rollback()
 
 	createOrganizer := input.ToOrganizerCreate()
 	if !isAdmin {
@@ -175,4 +181,28 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 	}
 
 	return organizer, nil
+}
+
+func (s *OrganizerService) attachContacts(ctx context.Context, db repository.DBTX, userID int64, isAdmin bool, organizers []model.Organizer) error {
+	organizerIDS := make([]int64, 0, len(organizers))
+	for i, o := range organizers {
+		organizers[i].Contacts = make([]model.Contact, 0)
+		organizerIDS[i] = o.ID
+	}
+
+	contacts, err := s.con.ListByOrganizers(ctx, db, userID, isAdmin, organizerIDS)
+	if err != nil {
+		return fmt.Errorf("attach organizers: %w", err)
+	}
+
+	byOrganizerIDS := make(map[int64]model.Contact)
+	for _, c := range contacts {
+		byOrganizerIDS[c.OrganizerID] = c
+	}
+
+	for i, o := range organizers {
+		organizers[i].Contacts = append(organizers[i].Contacts, byOrganizerIDS[o.ID])
+	}
+
+	return nil
 }

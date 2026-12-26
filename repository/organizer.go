@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	organizerColumns = `id, type, name, country, city, address, websites, emails,
-		phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility
+	organizerColumns = `id, type, name, country, city, address, websites,
+		phone_numbers, schedule, notes, latitude, longitude, public_visibility
 	`
 
 	readOrganizerByIDQuery = `
@@ -227,16 +227,8 @@ func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o m
 		addColumnValue("websites", strings.Join(o.Websites, ";"))
 	}
 
-	if o.Emails != nil {
-		addColumnValue("emails", strings.Join(o.Emails, ";"))
-	}
-
 	if o.PhoneNumbers != nil {
 		addColumnValue("phone_numbers", strings.Join(o.PhoneNumbers, ";"))
-	}
-
-	if o.ContactPersons != nil {
-		addColumnValue("contact_persons", strings.Join(o.ContactPersons, ";"))
 	}
 
 	if o.Schedule != nil {
@@ -372,9 +364,8 @@ func scanOrganizer(row rowScanner) (model.Organizer, error) {
 	var o model.Organizer
 
 	err := row.Scan(&o.ID, &o.Type, &o.Name,
-		&o.Country, &o.City, &o.Address,
-		&o.Websites, &o.Emails, &o.PhoneNumbers,
-		&o.ContactPersons, &o.Schedule, &o.Notes,
+		&o.Country, &o.City, &o.Address, &o.Websites,
+		&o.PhoneNumbers, &o.Schedule, &o.Notes,
 		&o.Latitude, &o.Longitude, &o.PublicVisibility)
 
 	return o, mapOrganizerErr(err)

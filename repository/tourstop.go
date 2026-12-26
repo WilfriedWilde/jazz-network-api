@@ -43,23 +43,7 @@ func (r *TourStopRepository) Exists(ctx context.Context, db DBTX, id int64) (boo
 }
 
 func (r *TourStopRepository) ReadOrganizer(ctx context.Context, db DBTX, organizerID, userID int64, isAdmin bool) (model.Organizer, error) {
-	var o model.Organizer
-
-	if err := db.QueryRowContext(ctx, readOrganizerByIDQuery, organizerID, userID, isAdmin).Scan(
-		&o.ID, &o.Type, &o.Name,
-		&o.Country, &o.City, &o.Address,
-		&o.Websites, &o.Emails, &o.PhoneNumbers,
-		&o.ContactPersons, &o.Schedule, &o.Notes,
-		&o.Latitude, &o.Longitude, &o.PublicVisibility,
-	); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return model.Organizer{}, ErrNotFound
-		}
-
-		return model.Organizer{}, fmt.Errorf("read tour_stop organizer: %w", err)
-	}
-
-	return o, nil
+	return scanOrganizer(db.QueryRowContext(ctx, readOrganizerByIDQuery, organizerID, userID, isAdmin))
 }
 
 func (r *TourStopRepository) Update(ctx context.Context, tx *sql.Tx, tourStopID int64, u model.TourStopUpdate) (model.TourStop, error) {

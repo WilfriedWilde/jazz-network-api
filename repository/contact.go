@@ -60,6 +60,18 @@ const (
 		WHERE organizer_id = ? AND organizer_id IN (` + readableOrganizers + `)
 		ORDER BY id ASC`
 
+	listContactsByOrganizersQuery = `
+		SELECT ` + contactColumns + `
+		FROM contacts
+		WHERE organizer_id IN (%s)
+		ORDER BY id ASC`
+
+	checkEmailQuery = `
+		SELECT EXISTS (
+			SELECT 1
+			WHERE email = ?  AND organizer_id IN (` + readableOrganizers + `)
+		)`
+
 	deleteContactQuery = `
 		DELETE FROM contacts
 		WHERE id = ? AND organizer_id IN (` + writableOrganizers + `)`
@@ -119,6 +131,30 @@ func (r *ContactRepository) ListByOrganizer(ctx context.Context, db DBTX, userID
 	return contacts, nil
 }
 
+func (r *ContactRepository) ListByOrganizers(ctx context.Context, db DBTX, userID int64, isAdmin bool, organizerIDS []int64) ([]model.Contact, error) {
+	query, args := buildIDQueryArguments(listContactsByOrganizersQuery, organizerIDS)
+	args = append(args, userID, isAdmin)
+
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list contacts by organizers: %w", err)
+	}
+	defer rows.Close()
+
+	var contacts []model.Contact
+	for rows.Next() {
+		c, err := scanContact(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan contacts by organizers: %w", err)
+		}
+		contacts = append(contacts, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate contacts by organizers: %w", err)
+	}
+	return contacts, nil
+}
+
 func (r *ContactRepository) Delete(ctx context.Context, db DBTX, userID int64, isAdmin bool, id int64) error {
 	result, err := db.ExecContext(ctx, deleteContactQuery, id, userID, isAdmin)
 	if err != nil {
@@ -132,6 +168,12 @@ func (r *ContactRepository) Delete(ctx context.Context, db DBTX, userID int64, i
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *ContactRepository) CheckEmail(ctx context.Context, db DBTX, userID int64, isAdmin bool, email string) (bool, error) {
+	var count bool
+	err := db.QueryRowContext(ctx, checkEmailQuery, email, userID, isAdmin).Scan(&count)
+	return count, err
 }
 
 func scanContact(row rowScanner) (model.Contact, error) {

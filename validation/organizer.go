@@ -1,8 +1,11 @@
 package validation
 
 import (
+	"context"
+	"fmt"
 	"jazz-network-api/countries"
 	"jazz-network-api/model"
+	"jazz-network-api/repository"
 	"log"
 	"net/http"
 	"net/mail"
@@ -20,7 +23,7 @@ var (
 	}
 )
 
-func ValidateOrganizerInput(input model.OrganizerInput) error {
+func ValidateOrganizerInput(ctx context.Context, con *repository.ContactRepository, userID int64, isAdmin bool, input model.OrganizerInput) error {
 	var validationErr *model.ValidationError
 
 	addFieldErr := func(field, message string) {
@@ -90,13 +93,23 @@ func ValidateOrganizerInput(input model.OrganizerInput) error {
 
 		if !hasEmail && !hasName {
 			addFieldErr("contacts", "each contact needs at least a name or an email")
-		} else {
+		} else if hasEmail {
 			for _, c := range input.Contacts {
-				if hasEmail {
-					if !IsValidEmail(c.Email) { // email valid format
-						addFieldErr("contacts email", "wrong format")
-						break
-					}
+				// email valid format
+				if !IsValidEmail(c.Email) {
+					addFieldErr("contacts email", "wrong format")
+					break
+				}
+
+				// email no duplicate
+				exists, err := con.CheckEmail(ctx, con.DB, userID, isAdmin, c.Email)
+				if err != nil {
+					return fmt.Errorf("check email duplicate: %w", err)
+				}
+
+				if exists {
+					addFieldErr("contacts email", "duplicate")
+					break
 				}
 			}
 		}
