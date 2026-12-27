@@ -11,6 +11,7 @@ import (
 
 type handlers struct {
 	session       *httpapi.SessionHandler
+	contact       *httpapi.ContactHandler
 	organizer     *httpapi.OrganizerHandler
 	tour          *httpapi.TourHandler
 	tourStop      *httpapi.TourStopHandler
@@ -49,6 +50,10 @@ func newRouter(db *sql.DB, maxEmailsPerDay int) http.Handler {
 	mux.Handle("PATCH /api/email-templates/{id}", requireAuth(http.HandlerFunc(handlers.emailTemplate.Update)))
 	mux.Handle("DELETE /api/email-templates/{id}", requireAuth(http.HandlerFunc(handlers.emailTemplate.Delete)))
 
+	mux.Handle("POST /api/contacts", requireAuth(http.HandlerFunc(handlers.contact.Create)))
+	mux.Handle("PATCH /api/contacts/{id}", requireAuth(http.HandlerFunc(handlers.contact.Update)))
+	mux.Handle("DELETE /api/contacts/{id}", requireAuth(http.HandlerFunc(handlers.contact.Delete)))
+
 	return mux
 }
 
@@ -59,8 +64,10 @@ func getHandlers(db *sql.DB) handlers {
 	userRepository := repository.NewUserRepository(db)
 	userService := service.NewUserService(userRepository)
 
-	organizerRepository := repository.NewOrganizerRepository(db)
 	contactRepository := repository.NewContactRepository(db)
+	contactService := service.NewContactService(contactRepository)
+
+	organizerRepository := repository.NewOrganizerRepository(db)
 	organizerService := service.NewOrganizerService(organizerRepository, contactRepository)
 
 	tourRepository := repository.NewTourRepository(db)
@@ -77,6 +84,7 @@ func getHandlers(db *sql.DB) handlers {
 			SessionService: sessionService,
 			UserService:    userService,
 		},
+		contact:       &httpapi.ContactHandler{Service: contactService},
 		organizer:     &httpapi.OrganizerHandler{Service: organizerService},
 		tour:          &httpapi.TourHandler{Service: tourService},
 		tourStop:      &httpapi.TourStopHandler{Service: tourStopService},

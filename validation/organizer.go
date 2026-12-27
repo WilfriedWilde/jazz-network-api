@@ -1,29 +1,33 @@
 package validation
 
 import (
-	"context"
 	"fmt"
 	"jazz-network-api/countries"
 	"jazz-network-api/model"
-	"jazz-network-api/repository"
 	"log"
 	"net/http"
 	"net/mail"
 	"net/url"
-	"slices"
 	"strings"
+	"sync"
 
 	"github.com/nyaruka/phonenumbers/v2"
 )
+
+const maxContactsPerOrganizer = 20
 
 var (
 	organizerTypes = map[string]struct{}{
 		"venue":    {},
 		"festival": {},
 	}
+
+	// built once, on first use
+	countryCodes     map[string]struct{}
+	countryCodesOnce sync.Once
 )
 
-func ValidateOrganizerInput(ctx context.Context, con *repository.ContactRepository, userID int64, isAdmin bool, input model.OrganizerInput) error {
+func ValidateOrganizerInput(input model.OrganizerInput) error {
 	var validationErr *model.ValidationError
 
 	addFieldErr := func(field, message string) {
@@ -82,36 +86,31 @@ func ValidateOrganizerInput(ctx context.Context, con *repository.ContactReposito
 		}
 	}
 
-	// either contacts email or name required
-	if len(input.Contacts) > 0 {
-		hasEmail := slices.ContainsFunc(input.Contacts, func(c model.ContactInput) bool {
-			return strings.TrimSpace(c.Email) != ""
-		})
-		hasName := slices.ContainsFunc(input.Contacts, func(c model.ContactInput) bool {
-			return strings.TrimSpace(c.FirstName) != "" || strings.TrimSpace(c.LastName) != ""
-		})
+	// contacts: each one needs a name or an email, valid fields, no duplicate email in the request
+	if len(input.Contacts) > maxContactsPerOrganizer {
+		addFieldErr("contacts", fmt.Sprintf("at most %d contacts", maxContactsPerOrganizer))
+	}
 
-		if !hasEmail && !hasName {
-			addFieldErr("contacts", "each contact needs at least a name or an email")
-		} else if hasEmail {
-			for _, c := range input.Contacts {
-				// email valid format
-				if !IsValidEmail(c.Email) {
-					addFieldErr("contacts email", "wrong format")
-					break
-				}
+	seen := make(map[string]bool, len(input.Contacts))
+	for i, c := range input.Contacts {
+		first := strings.TrimSpace(c.FirstName)
+		last := strings.TrimSpace(c.LastName)
+		email := strings.ToLower(strings.TrimSpace(c.Email))
+		field := fmt.Sprintf("contacts[%d]", i)
 
-				// email no duplicate
-				exists, err := con.CheckEmail(ctx, con.DB, userID, isAdmin, c.Email)
-				if err != nil {
-					return fmt.Errorf("check email duplicate: %w", err)
-				}
+		if first == "" && last == "" && email == "" {
+			addFieldErr(field, "needs a name or an email")
+			continue
+		}
 
-				if exists {
-					addFieldErr("contacts email", "duplicate")
-					break
-				}
+		// checkContactFields lives in the contact validator file (same package)
+		checkContactFields(func(f, m string) { addFieldErr(field+"."+f, m) }, first, last, email)
+
+		if email != "" {
+			if seen[email] {
+				addFieldErr(field+".email", "duplicate in this request")
 			}
+			seen[email] = true
 		}
 	}
 
@@ -182,11 +181,14 @@ func ValidateOrganizerUpdate(update model.OrganizerUpdate) error {
 		}
 	}
 
-	// country in existing real country
+	// country in existing real country; also used as default region for phone numbers
+	region := ""
 	if update.Country != nil {
+		*update.Country = strings.TrimSpace(*update.Country)
 		if !isValidCountry(*update.Country) {
 			addFieldErr("country", "invalid country")
 		}
+		region = *update.Country
 	}
 
 	// city nonempty
@@ -215,7 +217,7 @@ func ValidateOrganizerUpdate(update model.OrganizerUpdate) error {
 
 	// phone numbers valid format
 	for _, p := range update.PhoneNumbers {
-		if !isValidPhoneNumber(p, *update.Country) {
+		if !isValidPhoneNumber(p, region) {
 			addFieldErr("phone_numbers", "wrong format")
 			break
 		}
@@ -243,22 +245,21 @@ func ValidateOrganizerUpdate(update model.OrganizerUpdate) error {
 }
 
 func isValidCountry(country string) bool {
-	allCountries, err := countries.GetCountries()
-	if err != nil {
-		log.Println(err.Error())
-		return false
-	}
+	countryCodesOnce.Do(func() {
+		allCountries, err := countries.GetCountries()
+		if err != nil {
+			log.Println(err.Error())
+			return
+		}
 
-	byCode := make(map[string]struct{}, len(allCountries))
-	for _, c := range allCountries {
-		byCode[c.Code] = struct{}{}
-	}
+		countryCodes = make(map[string]struct{}, len(allCountries))
+		for _, c := range allCountries {
+			countryCodes[c.Code] = struct{}{}
+		}
+	})
 
-	if _, found := byCode[country]; !found {
-		return false
-	}
-
-	return true
+	_, found := countryCodes[country]
+	return found
 }
 
 func IsValidEmail(email string) bool {
@@ -266,8 +267,9 @@ func IsValidEmail(email string) bool {
 	return err == nil && address.Address == email
 }
 
+// country is the default region for numbers written without a "+" prefix; it may be empty
 func isValidPhoneNumber(p string, country string) bool {
-	num, err := phonenumbers.Parse(p, "")
+	num, err := phonenumbers.Parse(p, country)
 	if err != nil {
 		return false
 	}

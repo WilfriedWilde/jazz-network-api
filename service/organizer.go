@@ -70,7 +70,7 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 
 	isAdmin := user.AccessLevel == adminAccessLevel
 
-	if err := validation.ValidateOrganizerInput(ctx, s.con, user.ID, isAdmin, input); err != nil {
+	if err := validation.ValidateOrganizerInput(input); err != nil {
 		return model.Organizer{}, err
 	}
 

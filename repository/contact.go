@@ -162,34 +162,27 @@ func (r *ContactRepository) ListByOrganizers(ctx context.Context, db DBTX, userI
 	return contacts, nil
 }
 
-func (r *ContactRepository) Update(ctx context.Context, db DBTX, c model.ContactUpdate) (model.Contact, error) {
-	var placeholders []string
+func (r *ContactRepository) Update(ctx context.Context, db DBTX, userID int64, isAdmin bool, id int64, u model.ContactUpdate) (model.Contact, error) {
+	var sets []string
 	var args []any
 
-	addColumnValue := func(col string, val any) {
-		placeholders = append(placeholders, col+" = ?")
-		args = append(args, val)
+	add := func(col string, val *string) {
+		if val != nil {
+			sets = append(sets, col+" = NULLIF(TRIM(?), '')")
+			args = append(args, *val)
+		}
 	}
+	add("first_name", u.FirstName)
+	add("last_name", u.LastName)
+	add("email", u.Email)
 
-	if c.FirstName != nil {
-		addColumnValue("first_name", *c.FirstName)
-	}
-
-	if c.LastName != nil {
-		addColumnValue("last_name", *c.LastName)
-	}
-
-	if c.Email != nil {
-		addColumnValue("email", *c.Email)
-	}
-
-	if len(args) == 0 {
+	if len(sets) == 0 {
 		return model.Contact{}, ErrNothingToUpdate
 	}
 
-	query := fmt.Sprintf(updateContactQuery, strings.Join(placeholders, ", "))
+	query := fmt.Sprintf(updateContactQuery, strings.Join(sets, ", "))
 
-	return scanContact(db.QueryRowContext(ctx, query, append(args, c.ID)...))
+	return scanContact(db.QueryRowContext(ctx, query, append(args, id, userID, isAdmin)...))
 }
 
 func (r *ContactRepository) Delete(ctx context.Context, db DBTX, userID int64, isAdmin bool, id int64) error {

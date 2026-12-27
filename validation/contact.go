@@ -1,68 +1,73 @@
 package validation
 
 import (
-	"context"
 	"fmt"
 	"jazz-network-api/model"
-	"jazz-network-api/repository"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
-func ValidateContactUpdate(ctx context.Context, con *repository.ContactRepository, userID int64, isAdmin bool, update model.ContactUpdate) error {
+const (
+	maxContactNameLen = 100
+	maxEmailLen       = 254
+)
+
+func ValidateContactInput(input model.ContactInput) error {
 	var validationErr *model.ValidationError
-
-	addFieldErr := func(field, message string) {
+	add := func(field, message string) {
 		if validationErr == nil {
-			validationErr = &model.ValidationError{
-				Status: http.StatusBadRequest,
-				Code:   "validation_error",
-			}
+			validationErr = &model.ValidationError{Status: http.StatusBadRequest, Code: "validation_error"}
 		}
-
-		validationErr.Fields = append(validationErr.Fields, model.FieldError{
-			Field:   field,
-			Message: message,
-		})
+		validationErr.Fields = append(validationErr.Fields, model.FieldError{Field: field, Message: message})
 	}
 
-	// either contacts email or name required
-	hasEmail := func() bool {
-		if update.Email != nil {
-			return strings.TrimSpace(*update.Email) != ""
-		} else {
-			return false
-		}
-	}()
-	hasName := func() bool {
-		if update.FirstName != nil {
-			return strings.TrimSpace(*update.FirstName) != ""
-		} else if update.LastName != nil {
-			return strings.TrimSpace(*update.LastName) != ""
-		} else {
-			return false
-		}
-	}()
+	first := strings.TrimSpace(input.FirstName)
+	last := strings.TrimSpace(input.LastName)
+	email := strings.TrimSpace(input.Email)
 
-	if !hasEmail && !hasName {
-		addFieldErr("contacts", "each contact needs at least a name or an email")
-	} else if hasEmail {
+	if first == "" && last == "" && email == "" {
+		add("contact", "needs a name or an email")
+	}
+	checkContactFields(add, first, last, email)
 
-		// email valid format
-		if !IsValidEmail(*update.Email) {
-			addFieldErr("contacts email", "wrong format")
+	if validationErr == nil {
+		return nil
+	}
+	return validationErr
+}
+
+func ValidateContactUpdate(update model.ContactUpdate) error {
+	var validationErr *model.ValidationError
+	add := func(field, message string) { /* same as above */ }
+
+	val := func(p *string) string {
+		if p == nil {
+			return ""
 		}
+		return strings.TrimSpace(*p)
+	}
+	checkContactFields(add, val(update.FirstName), val(update.LastName), val(update.Email))
 
-		// email no duplicate
-		exists, err := con.CheckEmail(ctx, con.DB, userID, isAdmin, *update.Email)
-		if err != nil {
-			return fmt.Errorf("check email duplicate: %w", err)
-		}
+	if validationErr == nil {
+		return nil
+	}
+	return validationErr
+}
 
-		if exists {
-			addFieldErr("contacts email", "duplicate")
+// empty values are skipped: they mean "no value" (or "clear it" on update)
+func checkContactFields(add func(field, message string), first, last, email string) {
+	if utf8.RuneCountInString(first) > maxContactNameLen {
+		add("first_name", fmt.Sprintf("must be at most %d characters", maxContactNameLen))
+	}
+	if utf8.RuneCountInString(last) > maxContactNameLen {
+		add("last_name", fmt.Sprintf("must be at most %d characters", maxContactNameLen))
+	}
+	if email != "" {
+		if len(email) > maxEmailLen {
+			add("email", fmt.Sprintf("must be at most %d characters", maxEmailLen))
+		} else if !IsValidEmail(email) {
+			add("email", "wrong format")
 		}
 	}
-
-	return nil
 }
