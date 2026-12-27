@@ -18,6 +18,7 @@ var (
 	ErrTourStopConstraintLocation  = errors.New("service: country and city accepted and required only for type = 'free_day'")
 	ErrTourStopConstraintOrganizer = errors.New("service: organizer_id is required for type = 'gig'")
 	ErrMaxMailsPerDay              = errors.New("service: reached max limit emails sent per day")
+	ErrOrganizerInUse              = errors.New("organizer is used by other users' tours")
 )
 
 func convertToServiceError(operation, resource string, err error) error {

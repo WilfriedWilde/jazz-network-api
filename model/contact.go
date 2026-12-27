@@ -23,8 +23,9 @@ type ContactInput struct {
 }
 
 type ContactUpdate struct {
-	ID        int64
-	FirstName *string `json:"first_name"`
-	LastName  *string `json:"last_name"`
-	Email     *string `json:"email"`
+	ID          int64   `json:"id"`
+	OrganizerID int64   `json:"organizer_id"`
+	FirstName   *string `json:"first_name"`
+	LastName    *string `json:"last_name"`
+	Email       *string `json:"email"`
 }

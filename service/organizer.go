@@ -14,8 +14,11 @@ type OrganizerService struct {
 	con *repository.ContactRepository
 }
 
-func NewOrganizerService(r *repository.OrganizerRepository) *OrganizerService {
-	return &OrganizerService{org: r}
+func NewOrganizerService(org *repository.OrganizerRepository, con *repository.ContactRepository) *OrganizerService {
+	return &OrganizerService{
+		org: org,
+		con: con,
+	}
 }
 
 func (s *OrganizerService) Read(ctx context.Context, organizerID int64) (model.Organizer, error) {
@@ -31,11 +34,12 @@ func (s *OrganizerService) Read(ctx context.Context, organizerID int64) (model.O
 		return model.Organizer{}, convertToServiceError("read", "organizer", err)
 	}
 
-	if err := s.attachContacts(ctx, s.con.DB, user.ID, isAdmin, []model.Organizer{organizer}); err != nil {
-		convertToServiceError("attach contacts", "organizer", err)
+	list := []model.Organizer{organizer}
+	if err := s.attachContacts(ctx, s.con.DB, user.ID, isAdmin, list); err != nil {
+		return model.Organizer{}, convertToServiceError("attach contacts", "organizer", err)
 	}
 
-	return organizer, nil
+	return list[0], nil
 }
 
 func (s *OrganizerService) ReadAll(ctx context.Context) ([]model.Organizer, error) {
@@ -52,7 +56,7 @@ func (s *OrganizerService) ReadAll(ctx context.Context) ([]model.Organizer, erro
 	}
 
 	if err := s.attachContacts(ctx, s.con.DB, user.ID, isAdmin, organizers); err != nil {
-		convertToServiceError("attach contacts", "organizer", err)
+		return nil, convertToServiceError("attach contacts", "organizer", err)
 	}
 
 	return organizers, nil
@@ -95,7 +99,7 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 			Email:       c.Email,
 		})
 		if err != nil {
-			return model.Organizer{}, fmt.Errorf("create contact: %w", err)
+			return model.Organizer{}, convertToServiceError("create", "contact", err)
 		}
 
 		organizer.Contacts = append(organizer.Contacts, contact)
@@ -109,50 +113,64 @@ func (s *OrganizerService) Create(ctx context.Context, input model.OrganizerInpu
 }
 
 func (s *OrganizerService) Delete(ctx context.Context, organizerID int64, force bool) error {
+	user, ok := m.UserFromContext(ctx)
+	if !ok {
+		return fmt.Errorf("get user from context")
+	}
+	isAdmin := user.AccessLevel == adminAccessLevel
+
 	tx, err := s.org.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx delete organizer: %w", err)
 	}
 	defer tx.Rollback()
 
-	// check if organizer is referenced by tour_stop
-	tourStopIDs, err := s.org.ReadTourStopIDsByOrganizerID(ctx, tx, organizerID)
+	allowed, err := s.org.CanModify(ctx, tx, organizerID, user.ID, isAdmin)
+	if err != nil {
+		return convertToServiceError("check ownership", "organizer", err)
+	}
+	if !allowed {
+		return ErrNotFound
+	}
+
+	// other users' tours block the deletion, whatever `force` says
+	others, err := s.org.CountOtherUsersTourStops(ctx, tx, organizerID, user.ID)
+	if err != nil {
+		return convertToServiceError("count", "other users' tour_stops (organizer)", err)
+	}
+	if others > 0 {
+		return ErrOrganizerInUse
+	}
+
+	// the user's own tour stops: need `force`, and only these are cleaned up
+	tourStopIDs, err := s.org.ReadOwnTourStopIDsByOrganizerID(ctx, tx, organizerID, user.ID)
 	if err != nil {
 		return convertToServiceError("read", "tour_stops IDs by organizer ID", err)
 	}
 
 	if len(tourStopIDs) > 0 {
-		// on delete force:
-		// reset referencing tour_stops to organizer_id = NULL and type = free_day
-		// delete tour_stop referencers: contact_tour_stops, tour_stop_finances, travels and accommodations
-		if force {
-			if err := s.org.ResetOrganizerTourStops(ctx, tx, tourStopIDs); err != nil {
-				return convertToServiceError("update", "tour_stops (organizer)", err)
-			}
-
-			if err := s.org.DeleteOrganizerContactTourStops(ctx, tx, tourStopIDs); err != nil {
-				return convertToServiceError("delete", "tour_stop_finances by tour_stops IDs (organizer)", err)
-			}
-
-			if err := s.org.DeleteOrganizerTourStopFinances(ctx, tx, tourStopIDs); err != nil {
-				return convertToServiceError("delete", "tour_stop_finances by tour_stops IDs (organizer)", err)
-			}
-
-			if err := s.org.DeleteOrganizerTravels(ctx, tx, tourStopIDs); err != nil {
-				return convertToServiceError("delete", "travels by tour_stops IDs (organizer)", err)
-			}
-
-			if err := s.org.DeleteOrganizerAccommodations(ctx, tx, tourStopIDs); err != nil {
-				return convertToServiceError("delete", "accommodations by tour_stops IDs (organizer)", err)
-			}
-		} else {
+		if !force {
 			return ErrOrganizerConflict
 		}
 
+		if err := s.org.ResetOrganizerTourStops(ctx, tx, tourStopIDs); err != nil {
+			return convertToServiceError("update", "tour_stops (organizer)", err)
+		}
+		if err := s.org.DeleteOrganizerContactTourStops(ctx, tx, tourStopIDs); err != nil {
+			return convertToServiceError("delete", "contact_tour_stops by tour_stops IDs (organizer)", err)
+		}
+		if err := s.org.DeleteOrganizerTourStopFinances(ctx, tx, tourStopIDs); err != nil {
+			return convertToServiceError("delete", "tour_stop_finances by tour_stops IDs (organizer)", err)
+		}
+		if err := s.org.DeleteOrganizerTravels(ctx, tx, tourStopIDs); err != nil {
+			return convertToServiceError("delete", "travels by tour_stops IDs (organizer)", err)
+		}
+		if err := s.org.DeleteOrganizerAccommodations(ctx, tx, tourStopIDs); err != nil {
+			return convertToServiceError("delete", "accommodations by tour_stops IDs (organizer)", err)
+		}
 	}
 
-	// delete organizer
-	if err := s.org.Delete(ctx, tx, organizerID); err != nil {
+	if err := s.org.Delete(ctx, tx, organizerID, user.ID, isAdmin); err != nil {
 		return convertToServiceError("delete", "organizer", err)
 	}
 
@@ -164,10 +182,9 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 	if !ok {
 		return model.Organizer{}, fmt.Errorf("get user from context")
 	}
-
 	isAdmin := user.AccessLevel == adminAccessLevel
 
-	if err := validation.ValidateOrganizerUpdate(ctx, s.con, user.ID, isAdmin, update); err != nil {
+	if err := validation.ValidateOrganizerUpdate(update); err != nil {
 		return model.Organizer{}, err
 	}
 
@@ -177,44 +194,26 @@ func (s *OrganizerService) Update(ctx context.Context, id int64, update model.Or
 	}
 	defer tx.Rollback()
 
-	exists, err := s.org.Exists(ctx, tx, id)
-	if err != nil {
-		return model.Organizer{}, convertToServiceError("check existence", "organizer", err)
-	}
-
-	if !exists {
-		return model.Organizer{}, ErrNotFound
-	}
-
-	organizer, err := s.org.Update(ctx, tx, id, update)
+	organizer, err := s.org.Update(ctx, tx, id, user.ID, isAdmin, update)
 	if err != nil {
 		return model.Organizer{}, convertToServiceError("update", "organizer", err)
 	}
 
-	organizer.Contacts = make([]model.Contact, 0, len(update.Contacts))
-
-	if update.Contacts != nil {
-		for i, c := range update.Contacts {
-			contact, err := s.con.Update(ctx, tx, c)
-			if err != nil {
-				return model.Organizer{}, convertToServiceError("update", "contact", err)
-			}
-
-			organizer.Contacts[i] = contact
-		}
+	list := []model.Organizer{organizer}
+	if err := s.attachContacts(ctx, tx, user.ID, isAdmin, list); err != nil {
+		return model.Organizer{}, convertToServiceError("attach contacts", "organizer", err)
 	}
 
 	if err := tx.Commit(); err != nil {
 		return model.Organizer{}, fmt.Errorf("commit update organizer: %w", err)
 	}
 
-	return organizer, nil
+	return list[0], nil
 }
 
 func (s *OrganizerService) attachContacts(ctx context.Context, db repository.DBTX, userID int64, isAdmin bool, organizers []model.Organizer) error {
-	organizerIDS := make([]int64, 0, len(organizers))
+	organizerIDS := make([]int64, len(organizers))
 	for i, o := range organizers {
-		organizers[i].Contacts = make([]model.Contact, 0)
 		organizerIDS[i] = o.ID
 	}
 
@@ -223,13 +222,16 @@ func (s *OrganizerService) attachContacts(ctx context.Context, db repository.DBT
 		return fmt.Errorf("attach organizers: %w", err)
 	}
 
-	byOrganizerIDS := make(map[int64]model.Contact)
+	byOrganizerIDS := make(map[int64][]model.Contact, len(organizers))
 	for _, c := range contacts {
-		byOrganizerIDS[c.OrganizerID] = c
+		byOrganizerIDS[c.OrganizerID] = append(byOrganizerIDS[c.OrganizerID], c)
 	}
 
 	for i, o := range organizers {
-		organizers[i].Contacts = append(organizers[i].Contacts, byOrganizerIDS[o.ID])
+		organizers[i].Contacts = byOrganizerIDS[o.ID]
+		if organizers[i].Contacts == nil {
+			organizers[i].Contacts = []model.Contact{}
+		}
 	}
 
 	return nil

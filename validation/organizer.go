@@ -149,7 +149,7 @@ func ValidateOrganizerInput(ctx context.Context, con *repository.ContactReposito
 	return validationErr
 }
 
-func ValidateOrganizerUpdate(ctx context.Context, con *repository.ContactRepository, userID int64, isAdmin bool, update model.OrganizerUpdate) error {
+func ValidateOrganizerUpdate(update model.OrganizerUpdate) error {
 	var validationErr *model.ValidationError
 
 	addFieldErr := func(field, message string) {
@@ -210,49 +210,6 @@ func ValidateOrganizerUpdate(ctx context.Context, con *repository.ContactReposit
 		if !isValidWebsite(w) {
 			addFieldErr("websites", "wrong format")
 			break
-		}
-	}
-
-	// either contacts email or name required
-	if update.Contacts != nil {
-		hasEmail := slices.ContainsFunc(update.Contacts, func(c model.ContactUpdate) bool {
-			if c.Email != nil {
-				return strings.TrimSpace(*c.Email) != ""
-			} else {
-				return false
-			}
-		})
-		hasName := slices.ContainsFunc(update.Contacts, func(c model.ContactUpdate) bool {
-			if c.FirstName != nil {
-				return strings.TrimSpace(*c.FirstName) != ""
-			} else if c.LastName != nil {
-				return strings.TrimSpace(*c.LastName) != ""
-			} else {
-				return false
-			}
-		})
-
-		if !hasEmail && !hasName {
-			addFieldErr("contacts", "each contact needs at least a name or an email")
-		} else if hasEmail {
-			for _, c := range update.Contacts {
-				// email valid format
-				if !IsValidEmail(*c.Email) {
-					addFieldErr("contacts email", "wrong format")
-					break
-				}
-
-				// email no duplicate
-				exists, err := con.CheckEmail(ctx, con.DB, userID, isAdmin, *c.Email)
-				if err != nil {
-					return fmt.Errorf("check email duplicate: %w", err)
-				}
-
-				if exists {
-					addFieldErr("contacts email", "duplicate")
-					break
-				}
-			}
 		}
 	}
 

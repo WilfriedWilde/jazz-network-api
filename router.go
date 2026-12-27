@@ -60,7 +60,8 @@ func getHandlers(db *sql.DB) handlers {
 	userService := service.NewUserService(userRepository)
 
 	organizerRepository := repository.NewOrganizerRepository(db)
-	organizerService := service.NewOrganizerService(organizerRepository)
+	contactRepository := repository.NewContactRepository(db)
+	organizerService := service.NewOrganizerService(organizerRepository, contactRepository)
 
 	tourRepository := repository.NewTourRepository(db)
 	tourService := service.NewTourService(tourRepository)

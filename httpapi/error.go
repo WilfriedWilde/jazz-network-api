@@ -102,6 +102,13 @@ func writeAPIerror(w http.ResponseWriter, err error) {
 			Message: "organizer_id is required only for type = 'gig' and should not be present for the rest of types",
 		})
 
+	case errors.Is(err, service.ErrOrganizerInUse):
+		log.Print(err)
+		writeJSON(w, http.StatusConflict, model.ErrBody{
+			Code:    "conflict_organizer",
+			Message: "this organizer is used in other users' tours; set it to private instead of deleting it",
+		})
+
 	default:
 		log.Println(err)
 		writeJSON(w, http.StatusInternalServerError, model.ErrBody{

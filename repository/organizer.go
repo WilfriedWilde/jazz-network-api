@@ -13,6 +13,8 @@ import (
 )
 
 const (
+	writableOrganizerCondition = `(user_id = ? OR (user_id IS NULL AND ?))`
+
 	organizerColumns = `id, type, name, country, city, address, websites,
 		phone_numbers, schedule, notes, latitude, longitude, public_visibility
 	`
@@ -47,7 +49,7 @@ const (
 	`
 
 	readAllOrganizersQuery = `
-		SELECT id, type, name, country, city, address, websites, emails, phone_numbers, contact_persons, schedule, notes, latitude, longitude, public_visibility 
+		SELECT id, type, name, country, city, address, websites, phone_numbers, schedule, notes, latitude, longitude, public_visibility 
 		FROM organizers
 		WHERE public_visibility = TRUE
 			OR user_id = ?
@@ -62,13 +64,26 @@ const (
 
 	deleteOrganizerQuery = `
 		DELETE FROM organizers
-		WHERE id = ?
+		WHERE id = ? AND ` + writableOrganizerCondition
+
+	canModifyOrganizerQuery = `
+		SELECT EXISTS (
+			SELECT 1 FROM organizers
+			WHERE id = ? AND ` + writableOrganizerCondition + `
+		)`
+
+	readOwnTourStopIDsByOrganizerIDQuery = `
+		SELECT ts.id
+		FROM tour_stops ts
+		JOIN tours t ON t.id = ts.tour_id
+		WHERE ts.organizer_id = ? AND t.user_id = ?
 	`
 
-	readTourStopIDsByOrganizerID = `
-		SELECT id
-		FROM tour_stops
-		WHERE organizer_id = ?
+	countOtherUsersTourStopsQuery = `
+		SELECT COUNT(*)
+		FROM tour_stops ts
+		JOIN tours t ON t.id = ts.tour_id
+		WHERE ts.organizer_id = ? AND t.user_id != ?
 	`
 
 	resetOrganizerTourStopsQuery = `
@@ -97,18 +112,10 @@ const (
 		WHERE tour_stop_id IN (%s)
 	`
 
-	existOrganizerQuery = `
-		SELECT EXISTS (
-			SELECT 1
-			FROM organizers
-			WHERE id = ?
-		)
-	`
-
 	updateOrganizerQuery = `
 		UPDATE organizers
 		SET %s
-		WHERE id = ?
+		WHERE id = ? AND ` + writableOrganizerCondition + `
 		RETURNING ` + organizerColumns
 )
 
@@ -188,13 +195,7 @@ func (r *OrganizerRepository) Create(ctx context.Context, db DBTX, o model.Organ
 	))
 }
 
-func (r *OrganizerRepository) Exists(ctx context.Context, db DBTX, id int64) (bool, error) {
-	var exists bool
-	err := db.QueryRowContext(ctx, existOrganizerQuery, id).Scan(&exists)
-	return exists, err
-}
-
-func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o model.OrganizerUpdate) (model.Organizer, error) {
+func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id, userID int64, isAdmin bool, o model.OrganizerUpdate) (model.Organizer, error) {
 	var placeholders []string
 	var args []any
 
@@ -232,23 +233,23 @@ func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o m
 	}
 
 	if o.Schedule != nil {
-		addColumnValue("schedule", o.Schedule)
+		addColumnValue("schedule", *o.Schedule)
 	}
 
 	if o.Notes != nil {
-		addColumnValue("notes", o.Notes)
+		addColumnValue("notes", *o.Notes)
 	}
 
 	if o.Latitude != nil {
-		addColumnValue("notes", o.Latitude)
+		addColumnValue("latitude", *o.Latitude)
 	}
 
 	if o.Longitude != nil {
-		addColumnValue("longitude", o.Longitude)
+		addColumnValue("longitude", *o.Longitude)
 	}
 
 	if o.PublicVisibility != nil {
-		addColumnValue("public_visibility", o.PublicVisibility)
+		addColumnValue("public_visibility", *o.PublicVisibility)
 	}
 
 	if len(args) == 0 {
@@ -257,11 +258,11 @@ func (r *OrganizerRepository) Update(ctx context.Context, db DBTX, id int64, o m
 
 	query := fmt.Sprintf(updateOrganizerQuery, strings.Join(placeholders, ", "))
 
-	return scanOrganizer(db.QueryRowContext(ctx, query, append(args, id)...))
+	return scanOrganizer(db.QueryRowContext(ctx, query, append(args, id, userID, isAdmin)...))
 }
 
-func (r *OrganizerRepository) Delete(ctx context.Context, db DBTX, organizerID int64) error {
-	result, err := db.ExecContext(ctx, deleteOrganizerQuery, organizerID)
+func (r *OrganizerRepository) Delete(ctx context.Context, db DBTX, organizerID, userID int64, isAdmin bool) error {
+	result, err := db.ExecContext(ctx, deleteOrganizerQuery, organizerID, userID, isAdmin)
 	if err != nil {
 		return fmt.Errorf("delete organizer: %w", err)
 	}
@@ -278,21 +279,19 @@ func (r *OrganizerRepository) Delete(ctx context.Context, db DBTX, organizerID i
 	return nil
 }
 
-func (r *OrganizerRepository) ReadTourStopIDsByOrganizerID(ctx context.Context, db DBTX, organizerID int64) ([]int64, error) {
-	var ids []int64
-
-	rows, err := db.QueryContext(ctx, readTourStopIDsByOrganizerID, organizerID)
+func (r *OrganizerRepository) ReadOwnTourStopIDsByOrganizerID(ctx context.Context, db DBTX, organizerID, userID int64) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, readOwnTourStopIDsByOrganizerIDQuery, organizerID, userID)
 	if err != nil {
-		return nil, fmt.Errorf("read tour_stop IDs by organizer ID: %w", err)
+		return nil, fmt.Errorf("read own tour_stop IDs by organizer ID: %w", err)
 	}
+	defer rows.Close()
 
+	var ids []int64
 	for rows.Next() {
 		var id int64
-
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("scan tour_stop ID: %w", err)
 		}
-
 		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
@@ -300,6 +299,12 @@ func (r *OrganizerRepository) ReadTourStopIDsByOrganizerID(ctx context.Context, 
 	}
 
 	return ids, nil
+}
+
+func (r *OrganizerRepository) CountOtherUsersTourStops(ctx context.Context, db DBTX, organizerID, userID int64) (int, error) {
+	var n int
+	err := db.QueryRowContext(ctx, countOtherUsersTourStopsQuery, organizerID, userID).Scan(&n)
+	return n, err
 }
 
 func (r *OrganizerRepository) ResetOrganizerTourStops(ctx context.Context, db DBTX, tourStopIDs []int64) error {
@@ -316,7 +321,7 @@ func (r *OrganizerRepository) DeleteOrganizerContactTourStops(ctx context.Contex
 	query, args := buildIDQueryArguments(deleteOrganizerContactTourStopsQuery, tourStopIDs)
 
 	if _, err := db.ExecContext(ctx, query, args...); err != nil {
-		return fmt.Errorf("delete tour_stop_finances (organizer): %w", err)
+		return fmt.Errorf("delete contact tour_stops (organizer): %w", err)
 	}
 
 	return nil
@@ -358,6 +363,12 @@ func (r *OrganizerRepository) DeleteOrganizerAccommodations(ctx context.Context,
 	}
 
 	return nil
+}
+
+func (r *OrganizerRepository) CanModify(ctx context.Context, db DBTX, id, userID int64, isAdmin bool) (bool, error) {
+	var ok bool
+	err := db.QueryRowContext(ctx, canModifyOrganizerQuery, id, userID, isAdmin).Scan(&ok)
+	return ok, err
 }
 
 func scanOrganizer(row rowScanner) (model.Organizer, error) {
